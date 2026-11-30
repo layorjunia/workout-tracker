@@ -38,7 +38,7 @@ const Analytics = (() => {
         if (L > topLoad || (L === topLoad && R > repsAtTop)) { topLoad = L; repsAtTop = R; }
         vol += L * R; reps += R;
       }
-      Object.assign(s, { e1rm: best, topLoad, repsAtTop, volume: vol, reps });
+      Object.assign(s, { e1rm: best, topLoad, repsAtTop, volume: round2(vol), reps: round2(reps) });
     } else if (type === "bodyweight") {
       // Added weight (belt/vest) is optional; "top set" = heaviest added load, then most reps.
       // Effective load = body weight on that date + added, so 10 @ 220 vs 5 @ 250 compare honestly.
@@ -50,7 +50,7 @@ const Analytics = (() => {
         if (L > topLoad || (L === topLoad && R > repsAtTop)) { topLoad = L; repsAtTop = R; }
         if (bw > 0) { effE1rm = Math.max(effE1rm, oneRM(bw + L, R)); effVolume += (bw + L) * R; }
       }
-      s.reps = sets.reduce((a, st) => a + parseNum(st.reps), 0);
+      s.reps = round2(sets.reduce((a, st) => a + parseNum(st.reps), 0));
       s.bestSet = Math.max(0, ...sets.map(st => parseNum(st.reps)));
       s.topLoad = topLoad; s.repsAtTop = repsAtTop;
       s.bw = bw; s.effE1rm = effE1rm; s.effVolume = effVolume;
@@ -62,12 +62,12 @@ const Analytics = (() => {
         const L = parseNum(st.load), S = parseNum(st.seconds);
         if (L > topLoad || (L === topLoad && S > secsAtTop)) { topLoad = L; secsAtTop = S; }
       }
-      s.seconds = sets.reduce((a, st) => a + parseNum(st.seconds), 0);
+      s.seconds = round2(sets.reduce((a, st) => a + parseNum(st.seconds), 0));
       s.bestSet = Math.max(0, ...sets.map(st => parseNum(st.seconds)));
       s.topLoad = topLoad; s.secsAtTop = secsAtTop;
     } else {
-      const dur = sets.reduce((a, st) => a + parseNum(st.duration), 0);
-      const dist = sets.reduce((a, st) => a + parseNum(st.distance), 0);
+      const dur = round2(sets.reduce((a, st) => a + parseNum(st.duration), 0));
+      const dist = round2(sets.reduce((a, st) => a + parseNum(st.distance), 0));
       const hr = sets.map(st => parseNum(st.avgHR)).filter(Boolean);
       Object.assign(s, { duration: dur, distance: dist, pace: dur && dist ? dur / dist : null, avgHR: hr.length ? hr.reduce((a, b) => a + b, 0) / hr.length : null });
     }
@@ -75,6 +75,7 @@ const Analytics = (() => {
   }
 
   // ── Compare an exercise occurrence to its previous occurrence ──────────
+  const gap = (a, b) => round2(a - b);   // 22.7 − 22.4 reads 0.3
   function compareEntry(now, prev) {
     if (!prev) return { status: "first", notes: [] };
     const notes = [];
@@ -87,10 +88,10 @@ const Analytics = (() => {
       }
       if (now.topLoad === prev.topLoad && now.repsAtTop > prev.repsAtTop) {
         if (status !== "down") status = "up";
-        notes.push(`+${now.repsAtTop - prev.repsAtTop} rep${now.repsAtTop - prev.repsAtTop > 1 ? "s" : ""} at ${now.topLoad}`);
+        notes.push(`+${gap(now.repsAtTop, prev.repsAtTop)} rep${gap(now.repsAtTop, prev.repsAtTop) > 1 ? "s" : ""} at ${now.topLoad}`);
       } else if (now.topLoad > prev.topLoad) {
         if (status !== "down") status = "up";
-        notes.push(`+${now.topLoad - prev.topLoad} ${state.settings.units} top set`);
+        notes.push(`+${gap(now.topLoad, prev.topLoad)} ${state.settings.units} top set`);
       }
       if (status === "flat" && prev.volume > 0 && now.volume >= prev.volume * (1 + EPS_VOL) && now.e1rm >= prev.e1rm * (1 - EPS_E1RM)) {
         status = "up"; notes.push(`volume +${Math.round((now.volume / prev.volume - 1) * 100)}%`);
@@ -102,26 +103,26 @@ const Analytics = (() => {
       if (now.effE1rm > 0 && prev.effE1rm > 0) {
         if (now.effE1rm >= prev.effE1rm * (1 + EPS_E1RM)) { status = "up"; notes.push(`e1RM ${Math.round(prev.effE1rm)} → ${Math.round(now.effE1rm)}${bwNote}`); }
         else if (now.effE1rm <= prev.effE1rm * (1 - REGRESS)) { status = "down"; notes.push(`e1RM ${Math.round(prev.effE1rm)} → ${Math.round(now.effE1rm)}${bwNote}`); }
-        else if (now.reps > prev.reps) { status = "up"; notes.push(`+${now.reps - prev.reps} reps${bwNote}`); }
+        else if (now.reps > prev.reps) { status = "up"; notes.push(`+${gap(now.reps, prev.reps)} reps${bwNote}`); }
         else notes.push(`same${bwNote}`);
       }
-      else if (now.topLoad > (prev.topLoad || 0)) { status = "up"; notes.push(`+${now.topLoad - (prev.topLoad || 0)} ${u} added`); }
-      else if (now.topLoad === (prev.topLoad || 0) && now.repsAtTop > (prev.repsAtTop || 0) && now.topLoad > 0) { status = "up"; notes.push(`+${now.repsAtTop - prev.repsAtTop} reps at +${now.topLoad}`); }
-      else if (now.topLoad < (prev.topLoad || 0) && now.reps <= prev.reps) { status = "down"; notes.push(`−${(prev.topLoad || 0) - now.topLoad} ${u} added`); }
-      else if (now.reps > prev.reps) { status = "up"; notes.push(`+${now.reps - prev.reps} reps`); }
-      else if (now.reps < prev.reps * 0.9) { status = "down"; notes.push(`${now.reps - prev.reps} reps`); }
+      else if (now.topLoad > (prev.topLoad || 0)) { status = "up"; notes.push(`+${gap(now.topLoad, prev.topLoad || 0)} ${u} added`); }
+      else if (now.topLoad === (prev.topLoad || 0) && now.repsAtTop > (prev.repsAtTop || 0) && now.topLoad > 0) { status = "up"; notes.push(`+${gap(now.repsAtTop, prev.repsAtTop)} reps at +${now.topLoad}`); }
+      else if (now.topLoad < (prev.topLoad || 0) && now.reps <= prev.reps) { status = "down"; notes.push(`−${gap(prev.topLoad || 0, now.topLoad)} ${u} added`); }
+      else if (now.reps > prev.reps) { status = "up"; notes.push(`+${gap(now.reps, prev.reps)} reps`); }
+      else if (now.reps < prev.reps * 0.9) { status = "down"; notes.push(`${gap(now.reps, prev.reps)} reps`); }
     } else if (now.type === "timed") {
       const u = state.settings.units;
       const pl = prev.topLoad || 0;
-      if (now.topLoad > pl) { status = "up"; notes.push(`+${now.topLoad - pl} ${u} added`); }
-      else if (now.topLoad === pl && pl > 0 && now.secsAtTop > (prev.secsAtTop || 0)) { status = "up"; notes.push(`+${now.secsAtTop - (prev.secsAtTop || 0)}s at +${pl}`); }
-      else if (now.topLoad < pl && now.seconds <= prev.seconds) { status = "down"; notes.push(`−${pl - now.topLoad} ${u} added`); }
-      else if (now.seconds > prev.seconds) { status = "up"; notes.push(`+${now.seconds - prev.seconds}s`); }
-      else if (now.seconds < prev.seconds * 0.9) { status = "down"; notes.push(`${now.seconds - prev.seconds}s`); }
+      if (now.topLoad > pl) { status = "up"; notes.push(`+${gap(now.topLoad, pl)} ${u} added`); }
+      else if (now.topLoad === pl && pl > 0 && now.secsAtTop > (prev.secsAtTop || 0)) { status = "up"; notes.push(`+${gap(now.secsAtTop, prev.secsAtTop || 0)}s at +${pl}`); }
+      else if (now.topLoad < pl && now.seconds <= prev.seconds) { status = "down"; notes.push(`−${gap(pl, now.topLoad)} ${u} added`); }
+      else if (now.seconds > prev.seconds) { status = "up"; notes.push(`+${gap(now.seconds, prev.seconds)}s`); }
+      else if (now.seconds < prev.seconds * 0.9) { status = "down"; notes.push(`${gap(now.seconds, prev.seconds)}s`); }
     } else {
-      if (now.distance > prev.distance * 1.02) { status = "up"; notes.push(`+${(now.distance - prev.distance).toFixed(1)} mi`); }
+      if (now.distance > prev.distance * 1.02) { status = "up"; notes.push(`+${gap(now.distance, prev.distance)} mi`); }
       if (now.pace && prev.pace && now.pace < prev.pace * 0.98) { status = "up"; notes.push("faster pace"); }
-      if (status === "flat" && now.duration > prev.duration * 1.05) { status = "up"; notes.push(`+${Math.round(now.duration - prev.duration)} min`); }
+      if (status === "flat" && now.duration > prev.duration * 1.05) { status = "up"; notes.push(`+${gap(now.duration, prev.duration)} min`); }
       if (now.duration < prev.duration * 0.8 && now.distance < prev.distance * 0.8) { status = "down"; notes.push("shorter"); }
     }
     return { status, notes };

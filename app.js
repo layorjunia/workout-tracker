@@ -271,6 +271,10 @@ const parseNum = (v) => {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : 0;
 };
+// Typed amounts keep up to two decimals, and sums of them are rounded back to two (0.7 + 0.1 is 0.8).
+const round2 = (x) => Math.round(x * 100) / 100;
+// Miles read "5.0", or "2.25" when that is what was typed.
+const milesText = (x) => (+x).toFixed(Math.abs(x * 10 - Math.round(x * 10)) > 1e-6 ? 2 : 1);
 const fmt = (n, d=0) => {
   if (n === 0 || !Number.isFinite(n)) return "0";
   return n.toLocaleString(undefined, {maximumFractionDigits: d, minimumFractionDigits: 0});
@@ -357,7 +361,7 @@ function logBodyweight(lbs, date = todayISO()) {
   const v = parseNum(lbs); if (!(v > 0)) return false;
   state.bodyweight = state.bodyweight || [];
   const i = state.bodyweight.findIndex(e => e.date === date);
-  const entry = { date, lbs: Math.round(v * 10) / 10, source: "manual", updatedAt: Date.now() };
+  const entry = { date, lbs: round2(v), source: "manual", updatedAt: Date.now() };
   if (i >= 0) state.bodyweight[i] = entry; else state.bodyweight.push(entry);
   state.bodyweight.sort((x, y) => x.date.localeCompare(y.date));
   state.profile.weight = entry.lbs;   // keep BMI / TDEE current
@@ -546,7 +550,7 @@ function longGoalProgress(plan, today, doneBefore, todaySteps) {
   });
   if (sinceStart < 0) return make("upcoming", 0, target / n, n, -sinceStart);
   if (untilEnd < 0) return make(doneBefore >= target ? "reached" : "ended", doneBefore, 0, 0);
-  const left = n - sinceStart, total = doneBefore + todaySteps;
+  const left = n - sinceStart, total = round2(doneBefore + todaySteps);
   if (total >= target) return make("reached", total, 0, left);
   const remaining = target - doneBefore, quota = remaining / left;
   const need = left > 1 && todaySteps > quota ? (remaining - todaySteps) / (left - 1) : quota;
@@ -1676,9 +1680,9 @@ function renderEntry(entry, idx) {
 
 // Column layout per set-based type. Cardio has its own renderer.
 const SET_COLUMNS = {
-  strength:   () => [{ key: "load", label: state.settings.units, step: "0.5", mode: "decimal" }, { key: "reps", label: "Reps", step: "1", mode: "numeric" }],
-  bodyweight: () => [{ key: "reps", label: "Reps", step: "1", mode: "numeric" }, { key: "load", label: `+${state.settings.units}`, step: "2.5", mode: "decimal", placeholder: "+0" }],
-  timed:      () => [{ key: "seconds", label: "Sec", step: "1", mode: "numeric" }, { key: "load", label: `+${state.settings.units}`, step: "2.5", mode: "decimal", placeholder: "+0" }],
+  strength:   () => [{ key: "load", label: state.settings.units }, { key: "reps", label: "Reps" }],
+  bodyweight: () => [{ key: "reps", label: "Reps" }, { key: "load", label: `+${state.settings.units}`, placeholder: "+0" }],
+  timed:      () => [{ key: "seconds", label: "Sec" }, { key: "load", label: `+${state.settings.units}`, placeholder: "+0" }],
 };
 function prevLabel(type, s) {
   if (!s || !setHasData(s)) return "—";
@@ -1697,7 +1701,7 @@ function renderSetEntry(entry, idx, ex, prevSets, w, type) {
   const setRows = entry.sets.map((s, si) => `
       <tr>
         <td class="set-num">${si+1}</td>
-        ${cols.map(c => `<td><input class="inp-set" data-key="${c.key}" type="number" inputmode="${c.mode}" step="${c.step}" min="0" value="${s[c.key] ?? ""}" placeholder="${c.placeholder || c.label}"></td>`).join("")}
+        ${cols.map(c => `<td><input class="inp-set" data-key="${c.key}" type="number" inputmode="decimal" step="any" min="0" value="${s[c.key] ?? ""}" placeholder="${c.placeholder || c.label}"></td>`).join("")}
         <td class="col-prev">${prevLabel(type, prevSets[si])}</td>
         <td class="col-actions"><button class="icon-btn danger btn-remove-set" aria-label="Remove set">×</button></td>
       </tr>`).join("");
@@ -1758,16 +1762,16 @@ function renderCardioEntry(entry, idx, ex, prevSets, w) {
   const prevBits = [];
   const pd = prevSets.reduce((a, s) => a + parseNum(s.duration), 0);
   const pm = prevSets.reduce((a, s) => a + parseNum(s.distance), 0);
-  if (pd) prevBits.push(`${fmt(pd)} min`);
-  if (pm) prevBits.push(`${fmt(pm, 1)} mi`);
+  if (pd) prevBits.push(`${fmt(pd, 2)} min`);
+  if (pm) prevBits.push(`${fmt(pm, 2)} mi`);
   const prevLabelText = prevBits.length ? `Last time: ${prevBits.join(" · ")}` : "";
 
   const rows = entry.sets.map((s, si) => `
       <div class="cardio-row" data-si="${si}">
         <div class="cardio-row-num">${entry.sets.length > 1 ? si + 1 : ""}</div>
-        <label><span class="label">Min</span><input class="inp-cardio" data-key="duration" type="number" inputmode="decimal" step="1" min="0" value="${s.duration ?? ""}" placeholder="min"></label>
-        <label><span class="label">Miles</span><input class="inp-cardio" data-key="distance" type="number" inputmode="decimal" step="0.1" min="0" value="${s.distance ?? ""}" placeholder="mi"></label>
-        <label><span class="label">Avg HR</span><input class="inp-cardio" data-key="avgHR" type="number" inputmode="numeric" step="1" min="0" value="${s.avgHR ?? ""}" placeholder="bpm"></label>
+        <label><span class="label">Min</span><input class="inp-cardio" data-key="duration" type="number" inputmode="decimal" step="any" min="0" value="${s.duration ?? ""}" placeholder="min"></label>
+        <label><span class="label">Miles</span><input class="inp-cardio" data-key="distance" type="number" inputmode="decimal" step="any" min="0" value="${s.distance ?? ""}" placeholder="mi"></label>
+        <label><span class="label">Avg HR</span><input class="inp-cardio" data-key="avgHR" type="number" inputmode="decimal" step="any" min="0" value="${s.avgHR ?? ""}" placeholder="bpm"></label>
         <button class="icon-btn danger btn-remove-set" aria-label="Remove interval">×</button>
       </div>`).join("");
 
@@ -1817,8 +1821,8 @@ function updateCardioStats(div, entry, prevSets) {
   const dur = entry.sets.reduce((a, s) => a + parseNum(s.duration), 0);
   const dist = entry.sets.reduce((a, s) => a + parseNum(s.distance), 0);
   const bits = [];
-  if (dur) bits.push(`${fmt(dur)} min`);
-  if (dist) bits.push(`${fmt(dist, 1)} mi`);
+  if (dur) bits.push(`${fmt(dur, 2)} min`);
+  if (dist) bits.push(`${fmt(dist, 2)} mi`);
   div.querySelector(".stat-cardio-total").textContent = bits.length ? bits.join(" · ") : "—";
   const paceEl = div.querySelector(".stat-cardio-pace");
   if (dur > 0 && dist > 0) {
@@ -1829,9 +1833,9 @@ function updateCardioStats(div, entry, prevSets) {
   const prevDur = prevSets.reduce((a, s) => a + parseNum(s.duration), 0);
   if (prevDur > 0 && dur > 0) {
     const diff = dur - prevDur;
-    if (Math.abs(diff) < 0.5) delta.textContent = "= same";
-    else if (diff > 0) delta.innerHTML = `<span class="delta-up">▲ +${fmt(diff)} min</span>`;
-    else delta.innerHTML = `<span class="delta-down">▼ ${fmt(diff)} min</span>`;
+    if (Math.abs(diff) < 0.005) delta.textContent = "= same";
+    else if (diff > 0) delta.innerHTML = `<span class="delta-up">▲ +${fmt(diff, 2)} min</span>`;
+    else delta.innerHTML = `<span class="delta-down">▼ ${fmt(diff, 2)} min</span>`;
   } else delta.textContent = "";
 }
 
@@ -1841,8 +1845,8 @@ function updateEntryStats(div, entry, prevSets, type = "strength") {
     if (!(prev > 0 && cur > 0)) { delta.textContent = ""; return; }
     const diff = cur - prev;
     if (Math.abs(diff) < 0.001) delta.textContent = "= same";
-    else if (diff > 0) delta.innerHTML = `<span class="delta-up">▲ +${fmt(diff)}${unit}</span>`;
-    else delta.innerHTML = `<span class="delta-down">▼ ${fmt(diff)}${unit}</span>`;
+    else if (diff > 0) delta.innerHTML = `<span class="delta-up">▲ +${fmt(diff, unit ? 2 : 0)}${unit}</span>`;
+    else delta.innerHTML = `<span class="delta-down">▼ ${fmt(diff, unit ? 2 : 0)}${unit}</span>`;
   };
   if (type === "bodyweight") {
     const w = getWorkout(activeWorkoutId);
@@ -1853,10 +1857,10 @@ function updateEntryStats(div, entry, prevSets, type = "strength") {
     const topAdded = Math.max(0, ...entry.sets.map(s => parseNum(s.load)));
     let best = 0;
     entry.sets.forEach(s => { if (setHasData(s)) best = Math.max(best, oneRM(effectiveLoad(s, date), parseNum(s.reps))); });
-    div.querySelector(".stat-total").textContent = fmt(cur) + (topAdded ? ` · +${topAdded}` : "");
+    div.querySelector(".stat-total").textContent = fmt(cur, 2) + (topAdded ? ` · +${topAdded}` : "");
     const bwEl = div.querySelector(".stat-bw");
     if (bwEl) bwEl.innerHTML = bw
-      ? `<button class="bw-chip" title="Tap to log today's body weight">BW <strong>${fmt(bw.lbs, 1)}</strong>${bw.source === "profile" ? "<em>profile</em>" : ""}</button> · total <strong>${fmt((bw.lbs + topAdded))}</strong>${best ? ` · e1RM <strong>${fmt(best)}</strong>` : ""}`
+      ? `<button class="bw-chip" title="Tap to log today's body weight">BW <strong>${fmt(bw.lbs, 2)}</strong>${bw.source === "profile" ? "<em>profile</em>" : ""}</button> · total <strong>${fmt(bw.lbs + topAdded, 2)}</strong>${best ? ` · e1RM <strong>${fmt(best)}</strong>` : ""}`
       : `<button class="bw-chip">Set body weight</button>`;
     const chip = div.querySelector(".bw-chip");
     if (chip) chip.onclick = () => {
@@ -1869,7 +1873,7 @@ function updateEntryStats(div, entry, prevSets, type = "strength") {
     const cur = entry.sets.reduce((a, s) => a + parseNum(s.seconds), 0);
     const prev = prevSets.reduce((a, s) => a + parseNum(s.seconds), 0);
     const topAdded = Math.max(0, ...entry.sets.map(s => parseNum(s.load)));
-    div.querySelector(".stat-total").textContent = `${fmt(cur)}s` + (topAdded ? ` · +${topAdded}` : "");
+    div.querySelector(".stat-total").textContent = `${fmt(cur, 2)}s` + (topAdded ? ` · +${topAdded}` : "");
     showDelta(cur, prev, "s"); return;
   }
   let vol = 0, best1rm = 0;
@@ -1948,9 +1952,9 @@ function setsSummary(type, sets, date) {
       const dist = logged.reduce((a, s) => a + parseNum(s.distance), 0);
       const hr = logged.map(s => parseNum(s.avgHR)).filter(Boolean);
       const bits = [];
-      if (dur) bits.push(`${fmt(dur)} min`);
-      if (dist) bits.push(`${fmt(dist, 1)} mi`);
-      if (hr.length) bits.push(`${Math.round(hr.reduce((a, b) => a + b, 0) / hr.length)} bpm`);
+      if (dur) bits.push(`${fmt(dur, 2)} min`);
+      if (dist) bits.push(`${fmt(dist, 2)} mi`);
+      if (hr.length) bits.push(`${fmt(hr.reduce((a, b) => a + b, 0) / hr.length, 1)} bpm`);
       if (logged.length > 1) bits.push(`${logged.length} intervals`);
       return bits.join(" · ");
     }
@@ -2041,7 +2045,7 @@ function renderHistory() {
     const stats = [];
     if (s.volume) stats.push(`<span>Volume <strong>${fmt(s.volume)}</strong> ${state.settings.units}</span>`);
     if (s.sets) stats.push(`<span>Sets <strong>${s.sets}</strong></span>`);
-    if (s.cardioMin) stats.push(`<span>Cardio <strong>${fmt(s.cardioMin)}</strong> min${s.cardioMi ? ` · <strong>${fmt(s.cardioMi,1)}</strong> mi` : ""}</span>`);
+    if (s.cardioMin) stats.push(`<span>Cardio <strong>${fmt(s.cardioMin, 2)}</strong> min${s.cardioMi ? ` · <strong>${fmt(s.cardioMi, 2)}</strong> mi` : ""}</span>`);
     stats.push(`<span>Exercises <strong>${w.entries.length}</strong></span>`);
 
     const h = w.health;
@@ -2150,6 +2154,7 @@ function workoutStats(w) {
       }
     });
   });
+  [cardioMin, cardioMi, timedSec, bwReps] = [cardioMin, cardioMi, timedSec, bwReps].map(round2);
   return { volume, sets, best1rm, cardioMin, cardioMi, timedSec, bwReps, durationMin: cardioMin };
 }
 
@@ -2162,7 +2167,7 @@ function renderThisWeekTiles() {
   const tile = (label, value, unit, cur, prev, precision = 0, opts = {}) => {
     let delta = "";
     if (prev != null && prev > 0 && cur != null) {
-      const diff = cur - prev;
+      const diff = opts.pct ? cur - prev : round2(cur - prev);
       const cls = diff > 0 ? "up" : diff < 0 ? "down" : "";
       delta = `<div class="tile-delta ${cls}">${diff > 0 ? "+" : ""}${opts.pct ? Math.round(diff * 100) + " pts" : fmt(diff, precision)} vs last wk</div>`;
     } else if (opts.sub) delta = `<div class="tile-delta muted">${opts.sub}</div>`;
@@ -2174,7 +2179,7 @@ function renderThisWeekTiles() {
     tile("Workouts", now.workouts, "", now.workouts, past.workouts) +
     tile("Sets", now.sets, "", now.sets, past.sets) +
     tile("Time", (now.minutes/60).toFixed(1), " hr", now.minutes/60, past.minutes/60, 1) +
-    tile("Cardio", fmt(now.cardioMin), " min", now.cardioMin, past.cardioMin);
+    tile("Cardio", fmt(now.cardioMin, 2), " min", now.cardioMin, past.cardioMin, 2);
   const r = now.range, a = new Date(r.start + "T00:00:00"), b = new Date(r.end + "T00:00:00"); b.setDate(b.getDate() - 1);
   const f = d => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   $("#this-week-range").textContent = `${f(a)} – ${f(b)}`;
@@ -2217,7 +2222,7 @@ function prLabel(p) {
     case "seconds": return `${p.value}s PR`;
     case "hold": return `${p.value}s hold at +${p.load} ${u}`;
     case "holdLoad": return `heaviest hold +${p.value} ${u}`;
-    case "distance": return `${p.value.toFixed(1)} mi PR`;
+    case "distance": return `${milesText(p.value)} mi PR`;
     case "pace": { const m = Math.floor(p.value), s = Math.round((p.value - m) * 60); return `pace PR ${m}:${String(s).padStart(2,"0")}/mi`; }
     default: return `${p.kind} PR`;
   }
@@ -2260,7 +2265,7 @@ function renderProgression() {
   const rows = Analytics.progression();
   if (!rows.length) { el.innerHTML = `<div class="muted small">Needs at least two sessions of an exercise.</div>`; return; }
   const u = state.settings.units;
-  const fmtMetric = (r, v) => (r.metric === "e1rm" || r.metric === "effE1rm") ? `${Math.round(v)} ${u}` : r.metric === "reps" ? `${v} reps` : r.metric === "seconds" ? `${v}s` : `${(+v).toFixed(1)} mi`;
+  const fmtMetric = (r, v) => (r.metric === "e1rm" || r.metric === "effE1rm") ? `${Math.round(v)} ${u}` : r.metric === "reps" ? `${v} reps` : r.metric === "seconds" ? `${v}s` : `${milesText(v)} mi`;
   el.innerHTML = rows.map(r => `
     <div class="prog-row" data-ex="${r.exerciseId}">
       <div class="prog-main"><span class="st ${r.trend}">${r.trend === "up" ? "▲" : r.trend === "down" ? "▼" : "="}</span><span class="prog-name">${escapeHtml(r.name)}</span></div>
@@ -2354,22 +2359,22 @@ function renderExerciseCharts(exId) {
 
   if (!hist.length) { metrics.innerHTML = `<div class="muted small">No sessions logged for this exercise yet.</div>`; return; }
   const cur = hist[0], prev = hist[1];
-  const card = (label, value, delta, unit = "") => {
+  const card = (label, value, delta, unit = "", digits = 2) => {
     const cls = delta > 0 ? "up" : delta < 0 ? "down" : "";
-    const d = delta != null && Number.isFinite(delta) && Math.abs(delta) > 0.001 ? `<div class="metric-delta ${cls}">${delta > 0 ? "+" : ""}${fmt(delta, 1)}${unit} vs last</div>` : `<div class="metric-delta">${prev ? "same as last" : "first session"}</div>`;
+    const d = delta != null && Number.isFinite(delta) && Math.abs(delta) > 0.001 ? `<div class="metric-delta ${cls}">${delta > 0 ? "+" : ""}${fmt(delta, digits)}${unit} vs last</div>` : `<div class="metric-delta">${prev ? "same as last" : "first session"}</div>`;
     return `<div class="metric"><div class="metric-label">${label}</div><div class="metric-value">${value}</div>${d}</div>`;
   };
   if (type === "strength") {
     metrics.innerHTML = [
-      card(`Best e1RM (${u})`, fmt(cur.e1rm, 1), prev ? cur.e1rm - prev.e1rm : null),
+      card(`Best e1RM (${u})`, fmt(cur.e1rm, 1), prev ? cur.e1rm - prev.e1rm : null, "", 1),
       card("Top set", `${cur.topLoad}×${cur.repsAtTop}`, prev && cur.topLoad === prev.topLoad ? cur.repsAtTop - prev.repsAtTop : (prev ? cur.topLoad - prev.topLoad : null), prev && cur.topLoad === prev.topLoad ? " reps" : ` ${u}`),
-      card("Volume", fmt(cur.volume), prev ? cur.volume - prev.volume : null),
+      card("Volume", fmt(cur.volume), prev ? cur.volume - prev.volume : null, "", 1),
     ].join("");
   } else if (type === "cardio") {
-    metrics.innerHTML = [card("Distance", `${cur.distance.toFixed(1)} mi`, prev ? cur.distance - prev.distance : null, " mi"), card("Minutes", fmt(cur.duration), prev ? cur.duration - prev.duration : null, " min"), card("Avg HR", cur.avgHR ? Math.round(cur.avgHR) : "—", null)].join("");
+    metrics.innerHTML = [card("Distance", `${milesText(cur.distance)} mi`, prev ? cur.distance - prev.distance : null, " mi"), card("Minutes", fmt(cur.duration, 2), prev ? cur.duration - prev.duration : null, " min"), card("Avg HR", cur.avgHR ? fmt(cur.avgHR, 1) : "—", null)].join("");
   } else if (type === "bodyweight") {
     metrics.innerHTML = [
-      card(`Effective e1RM (${u})`, cur.effE1rm ? fmt(cur.effE1rm) : "—", prev && prev.effE1rm ? cur.effE1rm - prev.effE1rm : null),
+      card(`Effective e1RM (${u})`, cur.effE1rm ? fmt(cur.effE1rm) : "—", prev && prev.effE1rm ? cur.effE1rm - prev.effE1rm : null, "", 1),
       card("Top set", `${cur.repsAtTop}${cur.topLoad ? ` +${cur.topLoad}` : ""} @ BW ${fmt(cur.bw || 0)}`, prev && prev.bw ? (cur.bw || 0) - prev.bw : null, ` ${u} BW`),
       card("Rel. strength", cur.relStrength ? `${cur.relStrength.toFixed(2)}× BW` : "—", prev && prev.relStrength ? cur.relStrength - prev.relStrength : null, "×"),
     ].join("");
@@ -2395,7 +2400,7 @@ function renderExerciseCharts(exId) {
   // Session table
   if (table) {
     const line = (h) => type === "strength" ? `${h.topLoad}×${h.repsAtTop} · e1RM ${Math.round(h.e1rm)} · vol ${fmt(h.volume)}`
-      : type === "cardio" ? `${fmt(h.duration)} min · ${h.distance.toFixed(1)} mi${h.avgHR ? ` · ${Math.round(h.avgHR)} bpm` : ""}`
+      : type === "cardio" ? `${fmt(h.duration, 2)} min · ${milesText(h.distance)} mi${h.avgHR ? ` · ${fmt(h.avgHR, 1)} bpm` : ""}`
       : type === "timed" ? `${h.seconds}s total · best ${h.bestSet}s${h.topLoad ? ` · ${h.secsAtTop}s +${h.topLoad}` : ""}`
       : `${h.reps} reps${h.topLoad ? ` · +${h.topLoad}` : ""} @ BW ${fmt(h.bw || 0)}${h.effE1rm ? ` · e1RM ${fmt(h.effE1rm)}` : ""}`;
     table.innerHTML = `<div class="health-group-title" style="margin-top:14px">Last ${hist.length} sessions</div>` + hist.map(h => `
@@ -2412,7 +2417,7 @@ function renderPRTimeline() {
   el.innerHTML = prs.map(p => {
     const dateHead = p.date !== lastDate ? `<div class="pr-date">${prettyDate(p.date)}</div>` : "";
     lastDate = p.date;
-    return `${dateHead}<div class="pr-event"><span class="pr-kind ${p.kind}">${p.kind === "e1rm" ? "1RM" : p.kind}</span><span class="pr-ex">${escapeHtml(p.name)}</span><span class="pr-val">${escapeHtml(prLabel(p).replace(/^(e1RM PR|heaviest|rep PR|volume PR|pace PR)\s*/, ""))}${p.prevValue ? `<em>was ${p.kind === "volume" ? fmt(p.prevValue) : p.kind === "pace" ? "" : Math.round(p.prevValue)}</em>` : ""}</span></div>`;
+    return `${dateHead}<div class="pr-event"><span class="pr-kind ${p.kind}">${p.kind === "e1rm" ? "1RM" : p.kind}</span><span class="pr-ex">${escapeHtml(p.name)}</span><span class="pr-val">${escapeHtml(prLabel(p).replace(/^(e1RM PR|heaviest|rep PR|volume PR|pace PR)\s*/, ""))}${p.prevValue ? `<em>was ${p.kind === "volume" ? fmt(p.prevValue) : p.kind === "pace" ? "" : p.kind === "e1rm" ? Math.round(p.prevValue) : round2(p.prevValue)}</em>` : ""}</span></div>`;
   }).join("");
 }
 
@@ -2701,15 +2706,15 @@ function updateMacroDisplay(n) {
   // Goals
   const p = state.profile;
   const pg = proteinGoalFor(p), cg = calorieGoalFor(p);
-  const bar = (id, val, goal) => {
+  const bar = (id, val, goal, d = 0) => {
     const el = $(id); if (!el) return;
     const pct = goal ? Math.min(100, Math.round((val || 0) / goal * 100)) : 0;
     el.querySelector(".goal-fill").style.width = pct + "%";
     el.classList.toggle("met", !!goal && (val || 0) >= goal);
     el.classList.toggle("over", id === "#goal-cal" && !!goal && (val || 0) > goal * 1.1);
-    el.querySelector(".goal-val").textContent = goal ? `${fmt(val || 0)} / ${fmt(goal)}` : fmt(val || 0);
+    el.querySelector(".goal-val").textContent = goal ? `${fmt(val || 0, d)} / ${fmt(goal, d)}` : fmt(val || 0, d);
   };
-  bar("#goal-protein", e.protein, pg);
+  bar("#goal-protein", e.protein, pg, 1);
   bar("#goal-cal", e.kcal, cg);
   const pgIn = $("#p-goal-protein"), cgIn = $("#p-goal-cal");
   if (pgIn) pgIn.placeholder = pg ? `${pg} (suggested)` : "g";
@@ -2924,12 +2929,13 @@ function paint(host, html, auto = false) {
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
 function rollNumber(el, from, to) {
-  const text = el.dataset.fmt === "pct" ? (v) => `${v}%` : (v) => fmt(v);
+  const text = el.dataset.fmt === "pct" ? (v) => `${v}%` : (v) => fmt(v, 2);
   const ms = 700, t0 = performance.now();
+  const step = Number.isInteger(from) && Number.isInteger(to) ? Math.round : round2;   // 0.7 → 0.8 never flashes "1"
   const tick = (now) => {
     if (!el.isConnected) return;
     const t = Math.min(1, (now - t0) / ms);
-    el.textContent = text(t < 1 ? Math.round(from + (to - from) * easeOut(t)) : to);
+    el.textContent = text(t < 1 ? step(from + (to - from) * easeOut(t)) : to);
     if (t < 1) requestAnimationFrame(tick);
   };
   el.textContent = text(from);
@@ -2969,21 +2975,25 @@ function playFx(root) {
 // ── Medals: one every 10% ──
 const MEDAL_LINES = ["", "On the board", "Rolling", "In the groove", "Closing on halfway", "Halfway there", "Past the hump", "Home stretch", "Nearly there", "So close", "Done"];
 const medalEmoji = (lvl) => lvl >= 10 ? "🏆" : lvl === 5 ? "🥇" : "🏅";
-const medalLevel = (g) => g && g.target > 0 ? Math.max(0, Math.min(10, Math.floor(g.total * 10 / g.target))) : 0;
+const medalLevel = (g) => g && g.target > 0 ? Math.max(0, Math.min(10, Math.floor(g.total * 10 / g.target + 1e-9))) : 0;
 
 // The next 10% of a goal: which one it is, how many are still to go, and how far through this tenth you are.
 function nextTenth(g) {
   const lvl = medalLevel(g);
   if (!g || g.phase !== "active" || lvl >= 10) return null;
-  const at = Math.ceil(g.target * (lvl + 1) / 10 - 1e-9), from = Math.ceil(g.target * lvl / 10 - 1e-9);
-  return { pct: (lvl + 1) * 10, toGo: Math.max(0, at - g.total), frac: at > from ? Math.min(1, Math.max(0, (g.total - from) / (at - from))) : 0 };
+  // The marks fall on whole numbers for a goal counted in whole numbers, on hundredths once decimals are in it.
+  const q = Number.isInteger(g.target) && Number.isInteger(g.total) ? 1 : 100;
+  const mark = (k) => Math.ceil(g.target * k / 10 * q - 1e-6) / q;
+  const at = mark(lvl + 1), from = mark(lvl);
+  return { pct: (lvl + 1) * 10, toGo: round2(Math.max(0, at - g.total)), frac: at > from ? Math.min(1, Math.max(0, (g.total - from) / (at - from))) : 0 };
 }
 
 // What today has to bring, held steady all day: the remaining days share what was left this morning.
 function dayQuota(g, todayN) {
   if (!g || g.phase !== "active") return 0;
-  const before = Math.max(0, g.total - todayN);
-  return Math.max(1, Math.ceil((g.target - before) / g.daysLeft - 1e-9));
+  const before = round2(Math.max(0, g.total - todayN));
+  const q = [g.target, before, todayN].every(Number.isInteger) ? 1 : 10;   // tenths once decimals are in it
+  return Math.max(1, Math.ceil((g.target - before) / g.daysLeft * q - 1e-9)) / q;
 }
 
 // The biggest day so far; `before` is the best of the days that came earlier than today.
@@ -3049,11 +3059,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) sche
 const medalEvent = (s, lvl) => ({
   weight: lvl === 10 ? 6 : lvl === 5 ? 5 : 3, s, emoji: medalEmoji(lvl),
   title: lvl === 10 ? `${s.name} complete` : lvl === 5 ? `${s.name} halfway` : `${s.name} ${lvl * 10}%`,
-  sub: `${MEDAL_LINES[lvl]} · ${fmt(s.g.total)} of ${fmt(s.g.target)}`,
+  sub: `${MEDAL_LINES[lvl]} · ${fmt(s.g.total, 2)} of ${fmt(s.g.target, 2)}`,
   short: `${s.name} ${lvl * 10}%`,
 });
-const ringEvent = (s) => ({ weight: 1, s, emoji: s.emoji, title: `${s.name} ring closed`, sub: `${fmt(s.todayN)} today`, short: `${s.name} ring` });
-const bestEvent = (s, b) => ({ weight: 2, s, emoji: "⭐", title: "New best day", sub: `${s.name} · ${fmt(b.n)}, was ${fmt(b.before)}`, short: `${s.name} best day` });
+const ringEvent = (s) => ({ weight: 1, s, emoji: s.emoji, title: `${s.name} ring closed`, sub: `${fmt(s.todayN, 2)} today`, short: `${s.name} ring` });
+const bestEvent = (s, b) => ({ weight: 2, s, emoji: "⭐", title: "New best day", sub: `${s.name} · ${fmt(b.n, 2)}, was ${fmt(b.before, 2)}`, short: `${s.name} best day` });
 const dayEvent = (rings) => ({ weight: 4, s: null, emoji: "🎉", title: "All rings closed", sub: `${rings} of ${rings} today`, short: "all rings" });
 
 function checkCheers() {
@@ -3158,7 +3168,7 @@ function miniBarsSVG(list, avg) {
 function goalCardHTML(g, { title, unit = "", floor = null, decimals = false, todayN = 0, card = "", surface = "goals", color = "var(--accent)", days = null, compact = false } = {}) {
   const done = g.phase === "reached";
   const rk = (field) => `${surface}|${card}|${field}`;
-  const pct = Math.floor(Math.min(g.percent, 9.99) * 100);
+  const pct = Math.floor(Math.min(g.percent, 9.99) * 100 + 1e-9);
   const frac = Math.max(0, Math.min(1, g.total / g.target));
   const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const perDayText = (x) => decimals ? fmtPerDay(x) : fmt(x);
@@ -3172,13 +3182,13 @@ function goalCardHTML(g, { title, unit = "", floor = null, decimals = false, tod
     tiles = tile(g.startsIn === 1 ? "Day to start" : "Days to start", g.startsIn) + tile("Per day", perDayText(decimals ? g.need : g.perDay)) + tile("Days", g.totalDays);
   } else if (g.phase === "reached") {
     note = "Goal reached"; noteCls = "good";
-    tiles = tile("Over by", fmt(g.total - g.target), "good") + tile("Today", fmt(todayN)) + tile(g.daysLeft === 1 ? "Day left" : "Days left", g.daysLeft);
+    tiles = tile("Over by", fmt(g.total - g.target, 2), "good") + tile("Today", fmt(todayN, 2)) + tile(g.daysLeft === 1 ? "Day left" : "Days left", g.daysLeft);
   } else if (g.phase === "ended") {
-    note = `${fmt(g.target - g.total)} short`; noteCls = "bad";
-    tiles = tile("Short by", fmt(g.target - g.total), "bad") + tile("Daily average", avgText) + tile("Days", g.totalDays);
+    note = `${fmt(g.target - g.total, 2)} short`; noteCls = "bad";
+    tiles = tile("Short by", fmt(g.target - g.total, 2), "bad") + tile("Daily average", avgText) + tile("Days", g.totalDays);
   } else {
-    note = `${fmt(g.target - g.total)} to go`;
-    tiles = tile("Today", fmt(todayN)) + tile("Daily average", avgText) + tile(g.daysLeft === 1 ? "Day left" : "Days left", g.daysLeft);
+    note = `${fmt(g.target - g.total, 2)} to go`;
+    tiles = tile("Today", fmt(todayN, 2)) + tile("Daily average", avgText) + tile(g.daysLeft === 1 ? "Day left" : "Days left", g.daysLeft);
     // What each remaining day needs, and how far that has moved from the plan's even average.
     const shownNeed = decimals ? Math.ceil(g.need * 10 - 1e-9) / 10 : g.perDay;
     const shownPlan = decimals ? Math.ceil(g.target / g.totalDays * 10 - 1e-9) / 10 : Math.ceil(g.target / g.totalDays);
@@ -3196,7 +3206,7 @@ function goalCardHTML(g, { title, unit = "", floor = null, decimals = false, tod
     need = `<div class="lg-need"><div class="lg-need-top"><span class="d-kicker">Needed each day</span>${delta}</div><div class="lg-need-main"><strong>${perDayText(decimals ? g.need : g.perDay)}</strong><span>${unit ? `${unit} a day` : "a day"} · ${plural(g.daysLeft, "day")} left</span></div>${meter}</div>`;
   }
   const nx = nextTenth(g);
-  const next = nx ? `<div class="gc-next"><div class="gc-next-top"><span>Next <b>${nx.pct}%</b></span><strong>${fmt(nx.toGo)} to go</strong></div><div class="gc-next-bar"><i style="width:${(nx.frac * 100).toFixed(1)}%"></i></div></div>` : "";
+  const next = nx ? `<div class="gc-next"><div class="gc-next-top"><span>Next <b>${nx.pct}%</b></span><strong>${fmt(nx.toGo, 2)} to go</strong></div><div class="gc-next-bar"><i style="width:${(nx.frac * 100).toFixed(1)}%"></i></div></div>` : "";
   let bars = "";
   if (days && !compact && g.phase !== "upcoming") {
     const today = todayISO(), month = addDaysISO(today, -29);
@@ -3209,8 +3219,8 @@ function goalCardHTML(g, { title, unit = "", floor = null, decimals = false, tod
       <div class="gc-main">
         <div class="gc-ring${done ? " done" : ""}">${segRingSVG(rk("ring"), frac)}<span class="gc-pct" data-replay="${card}" data-roll="${pct}" data-fmt="pct" data-rk="${rk("pct")}">${pct}%</span></div>
         <div class="gc-nums">
-          <strong class="gc-total" data-roll="${g.total}" data-rk="${rk("total")}">${fmt(g.total)}</strong>
-          <span class="gc-of">of ${fmt(g.target)}</span>
+          <strong class="gc-total" data-roll="${g.total}" data-rk="${rk("total")}">${fmt(g.total, 2)}</strong>
+          <span class="gc-of">of ${fmt(g.target, 2)}</span>
           <em class="gc-note ${noteCls}">${note}</em>
         </div>
       </div>
@@ -3239,10 +3249,12 @@ function renderLongGoal(g, floor = state.settings.stepGoal || 10000, v = null) {
 let goalEditing = null;               // id of the goal whose editor is open
 const goalHistoryOpen = new Set();    // ids whose history list is showing
 
-// "1500", "1,500", "1.5k", "2m"
+// "1500", "1,500", "2.5", "1.5k", "2m"; a comma is the decimal mark where that is the custom
+const DECIMAL_COMMA = (1.5).toLocaleString().includes(",");
 function parseTarget(txt) {
-  const m = String(txt).trim().toLowerCase().replace(/,/g, "").match(/^(\d*\.?\d+)\s*([km])?/);
-  return m ? Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0;
+  const raw = String(txt).trim().toLowerCase();
+  const m = (DECIMAL_COMMA ? raw.replace(/\./g, "").replace(",", ".") : raw.replace(/,/g, "")).match(/^(\d*\.?\d+)\s*([km])?/);
+  return m ? round2(parseFloat(m[1]) * ({ k: 1e3, m: 1e6 }[m[2]] || 1)) : 0;
 }
 
 // "Push-ups", "Push Ups" and "Push Up" are one movement
@@ -3260,9 +3272,9 @@ function workoutRepsFor(goal) {
     let n = 0;
     for (const e of w.entries || []) {
       if (!keys.has(keyById.get(e.exerciseId))) continue;
-      for (const set of e.sets || []) { const r = Math.round(parseNum(set.reps)); if (r > 0) n += r; }
+      for (const set of e.sets || []) { const r = parseNum(set.reps); if (r > 0) n += r; }
     }
-    if (n > 0) out.push({ workoutId: w.id, date: w.date, n, at: w.createdAt || 0 });
+    if (n > 0) out.push({ workoutId: w.id, date: w.date, n: round2(n), at: w.createdAt || 0 });
   }
   return out;
 }
@@ -3271,8 +3283,8 @@ function repGoalView(goal, today = todayISO()) {
   let done = 0, todayN = 0;
   const days = new Map();                                // reps per day, tallies and workouts together
   const count = (date, n) => {
-    days.set(date, (days.get(date) || 0) + n);
-    if (date < today) done += n; else if (date === today) todayN += n;
+    days.set(date, round2((days.get(date) || 0) + n));
+    if (date < today) done = round2(done + n); else if (date === today) todayN = round2(todayN + n);
   };
   for (const t of state.tallies) if (t.goalId === goal.id && t.date >= goal.start && t.date <= goal.end) count(t.date, t.n);
   const workouts = workoutRepsFor(goal);
@@ -3281,7 +3293,7 @@ function repGoalView(goal, today = todayISO()) {
 }
 
 function addTally(goalId, n) {
-  n = Math.round(Number(n));
+  n = round2(Number(n));
   if (!state.goals.some(g => g.id === goalId) || !(n > 0) || n > 100000) return 0;
   const now = Date.now();
   state.tallies.push({ id: uid(), goalId, date: todayISO(), n, at: now, updatedAt: now });
@@ -3330,7 +3342,7 @@ function repGoalHTML(goal) {
     <div class="card gl-card" data-goal="${goal.id}">
       ${body}
       <div class="gl-add">
-        <input type="number" inputmode="numeric" min="1" step="1" placeholder="Reps" data-gl-input="${goal.id}" aria-label="Reps to add to ${name}">
+        <input type="number" inputmode="decimal" min="0" step="any" placeholder="Reps" data-gl-input="${goal.id}" aria-label="Reps to add to ${name}">
         <button class="btn btn-primary" data-gl-add="${goal.id}">Add</button>
       </div>
       ${recent.length ? `<div class="gl-chips">${recent.map(n => `<button class="gl-chip" data-gl-quick="${goal.id}" data-n="${n}">+${n}</button>`).join("")}</div>` : ""}
@@ -3346,7 +3358,7 @@ function repGoalHTML(goal) {
       </div>` : ""}
       ${editing ? `<div class="gl-edit">
         ${field("name", "Name", goal.name, 'type="text"')}
-        ${field("target", "Target", fmt(goal.target), 'type="text" inputmode="numeric"')}
+        ${field("target", "Target", fmt(goal.target, 2), 'type="text" inputmode="decimal"')}
         <div class="row">
           ${field("start", "Starts", goal.start, 'type="date"')}
           ${field("end", "Ends", goal.end, 'type="date"')}
@@ -3364,7 +3376,7 @@ function repGoalHTML(goal) {
 }
 
 // Today's rings: one per goal still running, filling toward what today has to bring
-const dialNum = (n) => n >= 10000 ? `${(Math.floor(n / 100) / 10).toString().replace(/\.0$/, "")}k` : fmt(n);
+const dialNum = (n) => n >= 10000 ? `${(Math.floor(n / 100) / 10).toString().replace(/\.0$/, "")}k` : fmt(n, 2);
 
 function todayStripHTML(snaps) {
   const live = snaps.filter(s => dayQuota(s.g, s.todayN) > 0);
@@ -3373,10 +3385,10 @@ function todayStripHTML(snaps) {
   const closed = live.filter(s => s.todayN >= dayQuota(s.g, s.todayN)).length;
   const dial = (s) => {
     const quota = dayQuota(s.g, s.todayN), p = Math.min(1, s.todayN / quota), done = s.todayN >= quota;
-    return `<button type="button" class="td-ring${done ? " closed" : ""}" data-ring="${s.card}" style="--c:${s.color}" aria-label="${escapeHtml(s.name)}: ${fmt(s.todayN)} of ${fmt(quota)} today">
+    return `<button type="button" class="td-ring${done ? " closed" : ""}" data-ring="${s.card}" style="--c:${s.color}" aria-label="${escapeHtml(s.name)}: ${fmt(s.todayN, 2)} of ${fmt(quota, 2)} today">
       <span class="td-dial"><svg viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="${R}"/><circle class="fg${p > 0 ? "" : " zero"}" cx="32" cy="32" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - p)).toFixed(1)}" data-dial="${p.toFixed(4)}" data-rk="goals|${s.card}|dial"/></svg><span class="td-num${dialNum(s.todayN).length > 4 ? " long" : ""}">${dialNum(s.todayN)}</span></span>
       <span class="td-name">${done ? "✓ " : ""}${escapeHtml(s.name)}</span>
-      <span class="td-of${!done && p >= 0.75 ? " near" : ""}">${!done && p >= 0.75 ? `${fmt(quota - s.todayN)} to go` : `of ${fmt(quota)}`}</span>
+      <span class="td-of${!done && p >= 0.75 ? " near" : ""}">${!done && p >= 0.75 ? `${fmt(quota - s.todayN, 2)} to go` : `of ${fmt(quota, 2)}`}</span>
     </button>`;
   };
   return `<div class="card td-card"><div class="lg-head"><strong>Today</strong><span${closed === live.length ? ' class="all"' : ""}>${closed} of ${live.length}</span></div><div class="td-rings">${live.map(dial).join("")}</div></div>`;
@@ -3387,7 +3399,7 @@ function recordsHTML(snaps, today = todayISO()) {
   const rows = snaps.map(s => ({ s, b: bestDay(s.days, today) })).filter(r => r.b.n > 0);
   if (!rows.length) return "";
   return `<div class="card rc-card"><div class="lg-head"><strong>Best days</strong></div>${rows.map(({ s, b }) =>
-    `<div class="rc-row"><span>${escapeHtml(s.name)}</span><strong>${fmt(b.n)}</strong><em${b.date === today ? ' class="now"' : ""}>${b.date === today ? "Today" : longDate(b.date)}</em></div>`).join("")}</div>`;
+    `<div class="rc-row"><span>${escapeHtml(s.name)}</span><strong>${fmt(b.n, 2)}</strong><em${b.date === today ? ' class="now"' : ""}>${b.date === today ? "Today" : longDate(b.date)}</em></div>`).join("")}</div>`;
 }
 
 let goalsSeg = "goals";               // which view of the Goals tab is open: "goals" or "analytics"
@@ -3422,7 +3434,7 @@ function bindGoals() {
     const from = (anchor || list.querySelector(`[data-gl-add="${goalId}"]`))?.getBoundingClientRect();
     haptic("tick");
     renderGoals();
-    floatText(`+${fmt(n)}`, from, repLook(state.goals.find(g => g.id === goalId))[1]);
+    floatText(`+${fmt(n, 2)}`, from, repLook(state.goals.find(g => g.id === goalId))[1]);
     checkCheers();
   };
   list.addEventListener("click", (e) => {
@@ -3456,7 +3468,7 @@ function bindGoals() {
     else if (d.glRemove) {
       const goal = state.goals.find(g => g.id === d.glRemove);
       const logged = state.tallies.filter(t => t.goalId === d.glRemove).reduce((a, t) => a + t.n, 0);
-      if (goal && confirm(`Remove ${goal.name}${logged ? ` and its ${fmt(logged)} logged` : ""}?`)) { removeGoal(d.glRemove); renderGoals(); }
+      if (goal && confirm(`Remove ${goal.name}${logged ? ` and its ${fmt(logged, 2)} logged` : ""}?`)) { removeGoal(d.glRemove); renderGoals(); }
     }
   });
   list.addEventListener("keydown", (e) => {
@@ -3789,11 +3801,11 @@ function renderBodyweightCard() {
   const cur = $("#bw-current"); if (!cur) return;
   const latest = latestBodyweight();
   cur.innerHTML = latest
-    ? `<div class="bw-big">${fmt(latest.lbs, 1)} <span class="tile-unit">${state.settings.units}</span></div><div class="muted small">${latest.date ? `${prettyDate(latest.date)} · ${latest.source === "health" ? "Apple Health" : "logged"}` : ""}</div>`
+    ? `<div class="bw-big">${fmt(latest.lbs, 2)} <span class="tile-unit">${state.settings.units}</span></div><div class="muted small">${latest.date ? `${prettyDate(latest.date)} · ${latest.source === "health" ? "Apple Health" : "logged"}` : ""}</div>`
     : `<div class="muted small">No readings yet.</div>`;
   const idx = bodyweightIndex();
   const list = $("#bw-list");
-  if (list) list.innerHTML = idx.slice(-6).reverse().map(e => `<div class="bw-row"><span>${prettyDate(e.date)} <em class="muted">${e.source === "health" ? "Health" : "logged"}</em></span><strong>${fmt(e.lbs, 1)}</strong></div>`).join("") || "";
+  if (list) list.innerHTML = idx.slice(-6).reverse().map(e => `<div class="bw-row"><span>${prettyDate(e.date)} <em class="muted">${e.source === "health" ? "Health" : "logged"}</em></span><strong>${fmt(e.lbs, 2)}</strong></div>`).join("") || "";
   const cv = $("#chart-bodyweight");
   if (cv) {
     if (chartBodyweight) { chartBodyweight.destroy(); chartBodyweight = null; }
@@ -4217,7 +4229,7 @@ function bindEvents() {
   calPair.forEach(([sel, key]) => {
     const el = $(sel);
     if (el) el.onchange = e => {
-      const v = Math.round(parseNum(e.target.value));
+      const v = parseNum(e.target.value);
       state.settings[key] = v > 0 ? v : null;
       noteStepCalibration();
       saveState(); refreshSteps();
@@ -4227,7 +4239,7 @@ function bindEvents() {
   // Long-term goal: a step total between two dates. Clearing the total removes it.
   const lgTarget = $("#setting-long-target"), lgStart = $("#setting-long-start"), lgEnd = $("#setting-long-end");
   const saveLongGoal = () => {
-    const target = parseTarget(lgTarget.value);
+    const target = Math.round(parseTarget(lgTarget.value));   // steps are whole
     if (target > 0) {
       const start = lgStart.value || todayISO();
       let end = lgEnd.value || `${start.slice(0, 4)}-12-31`;

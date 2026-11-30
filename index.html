@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <title>Sets &amp; Steps</title>
-<link rel="stylesheet" href="styles.css?v=78">
+<link rel="stylesheet" href="styles.css?v=79">
 </head>
 <body>
 
@@ -220,11 +220,11 @@
       <div class="row" style="margin-top:12px; align-items:flex-end">
         <label class="col" style="margin:0">
           <span class="label">Health reads</span>
-          <input type="number" id="setting-cal-apple" inputmode="numeric" placeholder="7000">
+          <input type="number" id="setting-cal-apple" inputmode="decimal" step="any" placeholder="7000">
         </label>
         <label class="col" style="margin:0">
           <span class="label">Actual</span>
-          <input type="number" id="setting-cal-actual" inputmode="numeric" placeholder="10000">
+          <input type="number" id="setting-cal-actual" inputmode="decimal" step="any" placeholder="10000">
         </label>
       </div>
       <div class="row" style="margin-top:12px; align-items:flex-end">
@@ -304,17 +304,17 @@
       <div class="macros-grid">
         <label>
           <span class="label">Protein (g)</span>
-          <input type="number" id="m-protein" inputmode="decimal" step="1" min="0">
+          <input type="number" id="m-protein" inputmode="decimal" step="any" min="0">
           <div class="macro-kcal" id="m-protein-kcal">0 kcal</div>
         </label>
         <label>
           <span class="label">Carbs (g)</span>
-          <input type="number" id="m-carbs" inputmode="decimal" step="1" min="0">
+          <input type="number" id="m-carbs" inputmode="decimal" step="any" min="0">
           <div class="macro-kcal" id="m-carbs-kcal">0 kcal</div>
         </label>
         <label>
           <span class="label">Fat (g)</span>
-          <input type="number" id="m-fat" inputmode="decimal" step="1" min="0">
+          <input type="number" id="m-fat" inputmode="decimal" step="any" min="0">
           <div class="macro-kcal" id="m-fat-kcal">0 kcal</div>
         </label>
       </div>
@@ -415,7 +415,7 @@
       <div class="row" style="margin-top:12px; align-items:flex-end">
         <label class="col" style="margin:0">
           <span class="label">Log a reading (lbs)</span>
-          <input type="number" id="bw-input" inputmode="decimal" step="0.1" min="50" placeholder="e.g. 221.4">
+          <input type="number" id="bw-input" inputmode="decimal" step="any" min="50" placeholder="e.g. 221.4">
         </label>
         <button class="btn btn-primary" id="btn-bw-log" style="flex:0 0 96px">Log</button>
       </div>
@@ -432,17 +432,17 @@
       <div class="row">
         <label class="col">
           <span class="label">Height (in)</span>
-          <input type="number" id="p-height" inputmode="decimal" step="0.5" min="36" max="90">
+          <input type="number" id="p-height" inputmode="decimal" step="any" min="36" max="90">
         </label>
         <label class="col">
           <span class="label">Weight (lbs)</span>
-          <input type="number" id="p-weight" inputmode="decimal" step="0.5" min="50" max="500">
+          <input type="number" id="p-weight" inputmode="decimal" step="any" min="50" max="500">
         </label>
       </div>
       <div class="row">
         <label class="col">
           <span class="label">Age</span>
-          <input type="number" id="p-age" inputmode="numeric" min="10" max="100">
+          <input type="number" id="p-age" inputmode="decimal" step="any" min="10" max="100">
         </label>
         <label class="col">
           <span class="label">Sex</span>
@@ -455,11 +455,11 @@
       <div class="row">
         <label class="col">
           <span class="label">Protein goal (g)</span>
-          <input type="number" id="p-goal-protein" inputmode="numeric" min="0" step="5">
+          <input type="number" id="p-goal-protein" inputmode="decimal" min="0" step="any">
         </label>
         <label class="col">
           <span class="label">Calorie goal</span>
-          <input type="number" id="p-goal-cal" inputmode="numeric" min="0" step="50">
+          <input type="number" id="p-goal-cal" inputmode="decimal" min="0" step="any">
         </label>
       </div>
       <label>
@@ -728,11 +728,11 @@
   </button>
 </nav>
 
-<script src="vendor/chart.umd.js?v=78"></script>
-<script src="dash.js?v=78"></script>
-<script src="app.js?v=78"></script>
-<script src="analytics.js?v=78"></script>
-<script type="module" src="vendor/firebase-sync.bundle.js?v=78"></script>
-<script src="capacitor-health.js?v=78"></script>
+<script src="vendor/chart.umd.js?v=79"></script>
+<script src="dash.js?v=79"></script>
+<script src="app.js?v=79"></script>
+<script src="analytics.js?v=79"></script>
+<script type="module" src="vendor/firebase-sync.bundle.js?v=79"></script>
+<script src="capacitor-health.js?v=79"></script>
 </body>
 </html>
