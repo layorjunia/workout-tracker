@@ -5,9 +5,18 @@ Jacob's Desktop was getting cluttered, and on 2026-10-27 he asked for this: do n
 folders for this project on the Desktop, in `~/Downloads`, in `/tmp`, or in the session scratchpad
 directory. This overrides the default of using the scratchpad for temporary files.
 
+**Every update goes on his phone, freshly signed** (his words, 2026-11-30: update the signing every time we make
+an update, keep a simple instruction line at the top of this folder, make sure no data gets lost). After any change
+to the app, web or native, once it is committed and pushed, run `python3 scripts/update-phone.py` and say what it
+reported. If the phone does not answer, say so and point him at `0 - UPDATE MY PHONE.command`. Keep that button and
+`0 - HOW TO UPDATE MY PHONE.txt` at the project root, and correct them whenever the steps change. Never uninstall the
+app from his phone, and never change its bundle ids, team or app group: that is how its data would be lost.
+
 | What | Where |
 |---|---|
-| Throwaway work: test copies, renders, recordings, logs, anything pulled off the phone | `scratch/` (git-ignored). Delete what you made when the job is done. |
+| Putting it on his phone | `python3 scripts/update-phone.py`, or double-click `0 - UPDATE MY PHONE.command`: new signing profile, copy of the data, install over the app, data check. Log in `ios/build/logs/`. |
+| Copies of the app's data taken off the phone before an install | `backups/phone/*.zip` (git-ignored; the script keeps the newest 10). These stay; do not clear them as scratch. |
+| Throwaway work: test copies, renders, recordings, logs, anything else pulled off the phone | `scratch/` (git-ignored). Delete what you made when the job is done. |
 | Reusable scripts | `scripts/`. `scripts/bump-version.sh <from> <to>` bumps `?v=` in `index.html` and `VERSION` in `service-worker.js`. App Store release: `scripts/asc-status.py`, `scripts/asc.py` (one API call), `scripts/asc-listing.py`, `scripts/appstore-profiles.py`, `scripts/release.sh`, `scripts/make-icon.sh` (draws and installs the app icon; keys in the git-ignored `scripts/.asc-env`); listing text and checklist in `APP-STORE.md`. |
 | Swift test and render harnesses | `ios/tests/` (not part of the Xcode project). `scripts/widget-render.sh` renders the Home Screen widget (small and medium, dark and light, ten states) to PNG on the Mac, with contact sheets, into `scratch/widget-render`. |
 | Steps tab, and the Goals tab with its Analytics view | the Steps tab is today against the daily goal plus the long-term goal card; every chart and figure lives in Goals > Analytics. The arithmetic is `dash.js` (pure functions, loaded before `app.js`; `node scripts/test-dash.mjs` checks it), the drawing is in `app.js` under "Steps dashboard" and "The card both kinds of goal share", the styles in `styles.css` under "Dashboards". A new top-level name in `app.js` must not be one Capacitor injects (`nativeBridge`). |

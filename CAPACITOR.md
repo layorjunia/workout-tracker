@@ -353,8 +353,9 @@ xcrun devicectl device install app --device <COREDEVICE_UUID> build/Build/Produc
 xcrun devicectl device process launch --device <COREDEVICE_UUID> com.<you>.<appname>
 ```
 
-In this repo those are wrapped as `npm run ios:deploy` (build + install +
-launch) — edit the two device IDs in `package.json` for a different phone.
+In this repo use `python3 scripts/update-phone.py` (also `npm run ios:deploy`, or
+double-click `0 - UPDATE MY PHONE.command`): it finds the phone, gets a new signing
+profile, copies the app's data off the phone, installs over the app and checks the data.
 
 Plug your iPhone in via USB the first time — after that Xcode remembers it
 wirelessly on the same network.

@@ -1,0 +1,11 @@
+TO UPDATE YOUR PHONE: double-click "0 - UPDATE MY PHONE.command", right next to this file.
+
+It builds the newest version, signs it again, installs it and keeps your data.
+
+Same thing as a command, to paste into Terminal:
+
+python3 ~/"Desktop/LAYOR APPS/Workout App/scripts/update-phone.py"
+
+Have the iPhone unlocked and on the same Wi-Fi as this Mac (or plugged in).
+Installed but it will not open? Unplug the cable and let the phone reconnect over Wi-Fi.
+Never delete the app from your phone to fix something. Deleting it is what erases its data.
