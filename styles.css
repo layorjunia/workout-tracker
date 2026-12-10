@@ -828,6 +828,13 @@ button.d-cell { cursor: pointer; }
 .gl-link { background: none; border: 0; padding: 6px 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .gl-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 6px; border-top: 1px dashed var(--border); }
 .gl-link.dim { color: var(--text-dim); }
+.gl-foot-right { display: flex; gap: 22px; }
+.pg-head { margin: 24px 4px 10px; }
+.pg-card .gc-pct { cursor: default; }
+.pg-card .gc-pct:active { transform: none; }
+.pg-marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px 10px; margin-top: 14px; font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.pg-marks span { display: flex; gap: 8px; }
+.pg-marks b { min-width: 3.1em; color: var(--text); font-weight: 800; }
 .gl-hist { font-size: 13px; }
 .gl-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--border); }
 .gl-row span { color: var(--text-dim); }

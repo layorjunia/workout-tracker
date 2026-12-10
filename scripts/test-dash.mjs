@@ -151,4 +151,12 @@ test("range: a real zero for every quiet day between two dates", () => {
   assert.deepEqual(D.range({}, "2026-11-05", "2026-11-01"), []);
 });
 
+test("tenths: the day each 10% of a target was passed", () => {
+  const days = new Map([["2026-11-05", 15], ["2026-11-01", 5], ["2026-11-03", 10], ["2026-11-09", 0]]);
+  assert.deepEqual(D.tenths(days, 100), [{ pct: 10, date: "2026-11-03" }, { pct: 20, date: "2026-11-05" }, { pct: 30, date: "2026-11-05" }]);
+  assert.deepEqual(D.tenths(new Map([["2026-11-01", 0.7], ["2026-11-02", 0.1]]), 8), [{ pct: 10, date: "2026-11-02" }]);   // 0.7 + 0.1 is 0.8
+  assert.equal(D.tenths(new Map([["2026-11-01", 500]]), 100).length, 10);                                              // never past 100%
+  assert.deepEqual(D.tenths(new Map(), 100), []);
+});
+
 console.log(`\n${n} checks passed`);

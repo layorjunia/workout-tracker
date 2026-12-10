@@ -845,6 +845,9 @@ function mergeStates(local, remote) {
   out.tallies = unionById(local.tallies, remote.tallies, localNewer)
     .filter(t => liveGoals.has(t.goalId) && !(tTomb[t.id] && tTomb[t.id] >= (t.updatedAt || 0)))
     .sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.id).localeCompare(String(b.id)));
+  out.pastStepGoals = unionById(local.pastStepGoals, remote.pastStepGoals, localNewer)
+    .filter(g => !(gTomb[g.id] && gTomb[g.id] >= (g.updatedAt || 0)))
+    .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0) || String(a.id).localeCompare(String(b.id)));
   out.goalsSeeded = !!(local.goalsSeeded || remote.goalsSeeded);
   // Cheers: each goal's note is only rewritten by the device that saw the change, so the newest wins
   const notes = { ...(remote.cheers || {}) };
@@ -1064,7 +1067,8 @@ function migrate(s) {
   s.health.daily ??= {};
   s.bodyweight ??= [];
   s.deletedWorkouts ??= {};
-  s.goals ??= [];                // rep-count goals: { id, name, target, start, end, updatedAt }
+  s.goals ??= [];                // rep-count goals: { id, name, target, start, end, updatedAt, endedOn? }
+  s.pastStepGoals ??= [];        // step goals that were ended: { id, target, start, end, endedOn, total, updatedAt }
   s.tallies ??= [];              // what was done toward them: { id, goalId, date, n, at, updatedAt }
   s.deletedGoals ??= {};
   s.deletedTallies ??= {};
@@ -2901,7 +2905,7 @@ function floatText(text, rect, color) {
 // seen for the first time fills from empty.
 const fxSeen = new Map();
 const painted = new Map(), busy = new Map(), waiting = new Map();
-const FX_HOSTS = { goals: ["#goals-list", "#an-tiles", "#an-chart", "#an-activity", "#an-records", "#an-best"], steps: ["#steps-card", "#goal-card"] };
+const FX_HOSTS = { goals: ["#goals-list", "#goals-past", "#an-tiles", "#an-chart", "#an-activity", "#an-records", "#an-best"], steps: ["#steps-card", "#goal-card"] };
 // Opening a tab starts its numbers over from empty
 const forgetFx = (surface) => {
   for (const k of [...fxSeen.keys()]) if (k.startsWith(surface + "|")) fxSeen.delete(k);
@@ -3037,7 +3041,7 @@ function goalSnapshots(today = todayISO()) {
       provisional: !!stepBridge() && !nativeSteps,           // the phone hasn't answered yet
     });
   }
-  for (const goal of state.goals) {
+  for (const goal of activeGoals()) {
     const r = repGoalView(goal, today);
     if (!r.g) continue;
     const [emoji, color] = repLook(goal);
@@ -3066,7 +3070,7 @@ const ringEvent = (s) => ({ weight: 1, s, emoji: s.emoji, title: `${s.name} ring
 const bestEvent = (s, b) => ({ weight: 2, s, emoji: "⭐", title: "New best day", sub: `${s.name} · ${fmt(b.n, 2)}, was ${fmt(b.before, 2)}`, short: `${s.name} best day` });
 const dayEvent = (rings) => ({ weight: 4, s: null, emoji: "🎉", title: "All rings closed", sub: `${rings} of ${rings} today`, short: "all rings" });
 
-function checkCheers() {
+function checkCheers(quiet = false) {
   clearTimeout(cheersTimer);
   if (document.hidden) return [];
   const today = todayISO(), now = Date.now();
@@ -3094,7 +3098,7 @@ function checkCheers() {
   else if (allClosed && day.ring !== today) { events.push(dayEvent(rings)); day.ring = today; touch(day); }
   else if (!allClosed && day.ring === today) { day.ring = ""; touch(day); }
   if (changed) saveState();
-  cheer(events);
+  if (!quiet) cheer(events);
   return events;
 }
 
@@ -3294,7 +3298,7 @@ function repGoalView(goal, today = todayISO()) {
 
 function addTally(goalId, n) {
   n = round2(Number(n));
-  if (!state.goals.some(g => g.id === goalId) || !(n > 0) || n > 100000) return 0;
+  if (!activeGoals().some(g => g.id === goalId) || !(n > 0) || n > 100000) return 0;
   const now = Date.now();
   state.tallies.push({ id: uid(), goalId, date: todayISO(), n, at: now, updatedAt: now });
   saveState();
@@ -3314,6 +3318,7 @@ function removeGoal(id) {
   for (const t of state.tallies) if (t.goalId === id) state.deletedTallies[t.id] = now;
   state.tallies = state.tallies.filter(t => t.goalId !== id);
   state.goals = state.goals.filter(g => g.id !== id);
+  state.pastStepGoals = state.pastStepGoals.filter(g => g.id !== id);
   state.deletedGoals[id] = now;
   if (goalEditing === id) goalEditing = null;
   goalHistoryOpen.delete(id);
@@ -3322,11 +3327,145 @@ function removeGoal(id) {
 
 const repTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
+/* ───────── Ended goals ─────────
+   Ending a goal keeps it and everything counted toward it up to that day, and moves it to Past
+   goals. A rep goal is marked where it is (endedOn). The step goal lives in settings, so ending
+   it leaves a record behind in state.pastStepGoals. */
+const activeGoals = () => state.goals.filter(g => !g.endedOn);
+
+// The last day an ended goal counts: the day it was ended, held inside its own dates.
+const goalLastDay = (g) => {
+  const last = g.endedOn < g.end ? g.endedOn : g.end;
+  return last < g.start ? g.start : last;
+};
+
+function endGoal(id) {
+  const goal = state.goals.find(g => g.id === id);
+  if (!goal || goal.endedOn) return;
+  goal.endedOn = todayISO();
+  goal.updatedAt = Date.now();
+  if (goalEditing === id) goalEditing = null;
+  goalHistoryOpen.delete(id);
+  saveState();
+  checkCheers(true);                 // fewer goals can close the day's rings: nothing to celebrate
+}
+
+function endStepGoal() {
+  const plan = state.settings.stepLongGoal;
+  if (!plan) return null;
+  const record = { id: uid(), target: plan.target, start: plan.start, end: plan.end, endedOn: todayISO(),
+                   total: stepView().longGoal?.total || 0, updatedAt: Date.now() };
+  state.pastStepGoals.push(record);
+  state.settings.stepLongGoal = null;
+  saveState();
+  syncLongGoalFields();
+  refreshSteps();
+  checkCheers(true);
+  return record.id;
+}
+
+// Back among the running goals, exactly as it was. A step goal can only come back while no other is set.
+function resumeGoal(id) {
+  const goal = state.goals.find(g => g.id === id);
+  if (goal) {
+    delete goal.endedOn;
+    goal.updatedAt = Date.now();
+    saveState();
+  } else {
+    const past = state.pastStepGoals.find(g => g.id === id);
+    if (!past || state.settings.stepLongGoal) return;
+    state.settings.stepLongGoal = { target: past.target, start: past.start, end: past.end };
+    state.pastStepGoals = state.pastStepGoals.filter(g => g.id !== id);
+    state.deletedGoals[id] = Date.now();
+    saveState();
+    syncLongGoalFields();
+    refreshSteps();
+  }
+  goalHistoryOpen.delete(id);
+  checkCheers(true);
+}
+
+// Every ended goal with what was counted toward it, the most recently ended first.
+function pastGoals() {
+  const reps = state.goals.filter(g => g.endedOn).map(goal => {
+    const last = goalLastDay(goal);
+    const r = repGoalView({ ...goal, end: last }, addDaysISO(last, 1));
+    const days = new Map([...r.days].filter(([d]) => d <= goal.endedOn));
+    return { goal, kind: "reps", name: goal.name, color: repLook(goal)[1], unit: "reps", days,
+             workouts: r.workouts.filter(w => w.date <= goal.endedOn), total: round2([...days.values()].reduce((a, n) => a + n, 0)) };
+  });
+  const steps = state.pastStepGoals.map(goal => {
+    const last = goalLastDay(goal);
+    const days = stepDays({ start: goal.start, end: last }, addDaysISO(last, 1), 0);
+    const counted = [...days.values()].reduce((a, n) => a + n, 0);
+    return { goal, kind: "steps", name: `${fmt(goal.target)} steps`, color: "var(--accent)", unit: "steps", days, workouts: [],
+             total: Math.max(counted, goal.total || 0) };      // what it showed when ended, if days are no longer stored
+  });
+  return [...reps, ...steps].sort((a, b) => b.goal.endedOn.localeCompare(a.goal.endedOn) || (b.goal.updatedAt || 0) - (a.goal.updatedAt || 0));
+}
+
+// The entries behind a goal, newest first. A running goal's own entries can be deleted.
+function goalEntries(goalId, workouts) {
+  const mine = state.tallies.filter(t => t.goalId === goalId).sort((a, b) => (b.at || 0) - (a.at || 0));
+  return [...mine.map(t => ({ ...t, kind: "tally" })), ...workouts.map(w => ({ ...w, id: w.workoutId, kind: "workout" }))]
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
+}
+function goalHistoryHTML(entries, editable) {            // a running card shows the latest 30; a past goal, its whole record
+  return `<div class="gl-hist">
+    ${(editable ? entries.slice(0, 30) : entries).map(h => h.kind === "workout"
+      ? `<button class="gl-row gl-row-link" data-gl-open="${h.id}"><span>${prettyDate(h.date)} · Workout</span><strong>+${h.n}</strong><span class="gl-chev">›</span></button>`
+      : `<div class="gl-row"><span>${prettyDate(h.date)} · ${repTime(h.at)}</span><strong>+${h.n}</strong>${editable ? `<button class="gl-x" data-gl-del="${h.id}" aria-label="Delete entry">×</button>` : ""}</div>`).join("")}
+  </div>`;
+}
+
+function pastGoalHTML(p) {
+  const { goal, days, total } = p, id = goal.id, last = goalLastDay(goal);
+  const marks = DashMath.tenths(days, goal.target);
+  const reached = total >= goal.target;
+  const pct = Math.floor(Math.min(total / goal.target, 9.99) * 100 + 1e-9);
+  const best = bestDay(days, last);
+  const logged = [...days.values()].filter(n => n > 0).length;
+  const span = daysBetweenISO(goal.start, last) + 1;
+  const avg = total / Math.max(1, span);
+  const entries = p.kind === "reps" ? goalEntries(id, p.workouts).filter(h => h.date >= goal.start && h.date <= last) : [];
+  const canResume = p.kind === "reps" || !state.settings.stepLongGoal;
+  const bars = logged ? `<div class="gc-chart" data-grow data-rk="past|${id}|bars">${miniBarsSVG(DashMath.range(days, goal.start, last), avg)}</div>` : "";
+  const note = reached ? `Reached ${longDate(marks.length === 10 ? marks[9].date : last)}` : `Ended ${longDate(goal.endedOn)}`;
+  return `
+    <div class="card gl-card pg-card" data-past="${id}">
+      <div class="gc" style="--c:${reached ? "var(--success)" : p.color}">
+        <div class="lg-head"><strong>${escapeHtml(p.name)}</strong><span>${longDate(goal.start)} – ${longDate(last)}</span></div>
+        <div class="gc-main">
+          <div class="gc-ring${reached ? " done" : ""}">${segRingSVG(`past|${id}|ring`, Math.max(0, Math.min(1, total / goal.target)))}<span class="gc-pct">${pct}%</span></div>
+          <div class="gc-nums">
+            <strong class="gc-total">${fmt(total, 2)}</strong>
+            <span class="gc-of">of ${fmt(goal.target, 2)} by ${longDate(goal.end)}</span>
+            <em class="gc-note${reached ? " good" : ""}">${note}</em>
+          </div>
+        </div>
+        ${bars}
+        <div class="d-tiles three">
+          ${dTile("Best day", best.n ? fmt(best.n, 2) : "—", { sub: best.n ? longDate(best.date) : "" })}
+          ${dTile("Days logged", fmt(logged), { sub: `of ${fmt(span)}` })}
+          ${dTile("Daily average", p.kind === "steps" ? fmt(Math.round(avg)) : fmt(Math.round(avg * 10) / 10, 1))}
+        </div>
+        ${marks.length ? `<div class="pg-marks">${marks.map(m => `<span><b>${m.pct}%</b>${longDate(m.date)}</span>`).join("")}</div>` : ""}
+      </div>
+      <div class="gl-foot">
+        ${entries.length ? `<button class="gl-link dim" data-gl-hist="${id}">History ${goalHistoryOpen.has(id) ? "▾" : "▸"}</button>` : "<span></span>"}
+        <span class="gl-foot-right">
+          <button class="gl-link dim" data-gl-remove="${id}">Delete</button>
+          ${canResume ? `<button class="gl-link" data-gl-resume="${id}">Resume</button>` : ""}
+        </span>
+      </div>
+      ${entries.length && goalHistoryOpen.has(id) ? goalHistoryHTML(entries, false) : ""}
+    </div>`;
+}
+
 function repGoalHTML(goal) {
   const { g, todayN, workouts, days } = repGoalView(goal);
   const mine = state.tallies.filter(t => t.goalId === goal.id).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const history = [...mine.map(t => ({ ...t, kind: "tally" })), ...workouts.map(w => ({ ...w, id: w.workoutId, kind: "workout" }))]
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.at || 0) - (a.at || 0));
+  const history = goalEntries(goal.id, workouts);
   const recent = [];                                    // the amounts he uses most recently, as one-tap buttons
   for (const t of mine) { if (!recent.includes(t.n)) recent.push(t.n); if (recent.length === 3) break; }
   for (const n of [10, 20, 5]) if (recent.length < 3 && !recent.includes(n)) recent.push(n);   // so the first tap is one tap
@@ -3349,13 +3488,12 @@ function repGoalHTML(goal) {
       ${last && last.date === todayISO() ? `<div class="gl-last"><span>+${last.n} · ${repTime(last.at)}</span><button class="gl-link" data-gl-del="${last.id}">Undo</button></div>` : ""}
       <div class="gl-foot">
         ${history.length ? `<button class="gl-link dim" data-gl-hist="${goal.id}">History ${showHistory ? "▾" : "▸"}</button>` : "<span></span>"}
-        <button class="gl-link" data-gl-edit="${goal.id}">${editing ? "Done" : "Edit"}</button>
+        <span class="gl-foot-right">
+          <button class="gl-link dim" data-gl-end="${goal.id}">End goal</button>
+          <button class="gl-link" data-gl-edit="${goal.id}">${editing ? "Done" : "Edit"}</button>
+        </span>
       </div>
-      ${history.length && showHistory ? `<div class="gl-hist">
-        ${history.slice(0, 30).map(h => h.kind === "workout"
-          ? `<button class="gl-row gl-row-link" data-gl-open="${h.id}"><span>${prettyDate(h.date)} · Workout</span><strong>+${h.n}</strong><span class="gl-chev">›</span></button>`
-          : `<div class="gl-row"><span>${prettyDate(h.date)} · ${repTime(h.at)}</span><strong>+${h.n}</strong><button class="gl-x" data-gl-del="${h.id}" aria-label="Delete entry">×</button></div>`).join("")}
-      </div>` : ""}
+      ${history.length && showHistory ? goalHistoryHTML(history, true) : ""}
       ${editing ? `<div class="gl-edit">
         ${field("name", "Name", goal.name, 'type="text"')}
         ${field("target", "Target", fmt(goal.target, 2), 'type="text" inputmode="decimal"')}
@@ -3410,12 +3548,13 @@ function renderGoals(auto = false) {
   $$("#goals-seg [data-gseg]").forEach(b => b.classList.toggle("active", b.dataset.gseg === goalsSeg));
   $("#gseg-goals")?.classList.toggle("hidden", goalsSeg !== "goals");
   $("#gseg-analytics")?.classList.toggle("hidden", goalsSeg !== "analytics");
-  const v = stepView(), snaps = goalSnapshots();
-  if (goalsSeg === "analytics") { renderGoalsAnalytics(v, snaps, auto); return; }
+  const v = stepView(), snaps = goalSnapshots(), past = pastGoals();
+  if (goalsSeg === "analytics") { renderGoalsAnalytics(v, snaps, past, auto); return; }
   const steps = v.longGoal
-    ? `<div class="card gl-card" data-goal="steps">${goalCardHTML(v.longGoal, { title: `${fmt(v.longGoal.target)} steps`, unit: "steps", floor: v.goal, todayN: v.todaySteps || 0, card: "steps", surface: "goals", days: snaps.find(x => x.card === "steps")?.days || null })}</div>` : "";
-  const cards = steps + state.goals.map(repGoalHTML).join("");
+    ? `<div class="card gl-card" data-goal="steps">${goalCardHTML(v.longGoal, { title: `${fmt(v.longGoal.target)} steps`, unit: "steps", floor: v.goal, todayN: v.todaySteps || 0, card: "steps", surface: "goals", days: snaps.find(x => x.card === "steps")?.days || null })}<div class="gl-foot"><span></span><button class="gl-link dim" data-gl-end="steps">End goal</button></div></div>` : "";
+  const cards = steps + activeGoals().map(repGoalHTML).join("");
   paint(host, todayStripHTML(snaps) + (cards ? `<div class="goal-grid">${cards}</div>` : ""), auto);
+  paint($("#goals-past"), past.length ? `<div class="d-kicker pg-head">Past goals</div><div class="goal-grid">${past.map(pastGoalHTML).join("")}</div>` : "", auto);
 }
 
 // For refreshes nobody asked for: never redraw under a half-typed number.
@@ -3437,7 +3576,7 @@ function bindGoals() {
     floatText(`+${fmt(n, 2)}`, from, repLook(state.goals.find(g => g.id === goalId))[1]);
     checkCheers();
   };
-  list.addEventListener("click", (e) => {
+  const onTap = (e) => {
     const replay = e.target.closest("[data-replay]");
     if (replay) { replayMedal(replay.dataset.replay); return; }
     const b = e.target.closest("button");
@@ -3465,12 +3604,27 @@ function bindGoals() {
     }
     else if (d.glHist) { goalHistoryOpen.has(d.glHist) ? goalHistoryOpen.delete(d.glHist) : goalHistoryOpen.add(d.glHist); renderGoals(); }
     else if (d.glEdit) { goalEditing = goalEditing === d.glEdit ? null : d.glEdit; renderGoals(); }
-    else if (d.glRemove) {
-      const goal = state.goals.find(g => g.id === d.glRemove);
-      const logged = state.tallies.filter(t => t.goalId === d.glRemove).reduce((a, t) => a + t.n, 0);
-      if (goal && confirm(`Remove ${goal.name}${logged ? ` and its ${fmt(logged, 2)} logged` : ""}?`)) { removeGoal(d.glRemove); renderGoals(); }
+    else if (d.glEnd) {
+      const steps = d.glEnd === "steps", goal = steps ? stepView().longGoal : state.goals.find(g => g.id === d.glEnd);
+      if (!goal) return;
+      const name = steps ? `the ${fmt(goal.target)}-step goal` : goal.name;
+      const total = steps ? goal.total : repGoalView(goal).g?.total || 0;
+      if (!confirm(`End ${name} at ${fmt(total, 2)} of ${fmt(goal.target, 2)}?`)) return;
+      const id = steps ? endStepGoal() : (endGoal(goal.id), goal.id);
+      renderGoals();
+      $(`#goals-past [data-past="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  });
+    else if (d.glResume) { resumeGoal(d.glResume); renderGoals(); list.querySelector(`[data-goal="${state.goals.some(g => g.id === d.glResume) ? d.glResume : "steps"}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    else if (d.glRemove) {
+      const goal = state.goals.find(g => g.id === d.glRemove), past = state.pastStepGoals.find(g => g.id === d.glRemove);
+      const logged = state.tallies.filter(t => t.goalId === d.glRemove).reduce((a, t) => a + t.n, 0);
+      const name = goal ? goal.name : past ? `the ${fmt(past.target)}-step goal` : "";
+      const verb = past || goal?.endedOn ? "Delete" : "Remove";
+      if (name && confirm(`${verb} ${name}${logged ? ` and its ${fmt(logged, 2)} logged` : ""}?`)) { removeGoal(d.glRemove); renderGoals(); }
+    }
+  };
+  list.addEventListener("click", onTap);
+  $("#goals-past")?.addEventListener("click", onTap);
   list.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && e.target.matches("[data-gl-input]")) { e.preventDefault(); add(e.target.dataset.glInput, e.target.value); }
   });
@@ -3698,7 +3852,7 @@ function renderSteps(auto = true) {
 }
 
 // The Analytics view of the Goals tab: figures, the daily bars, the grid of weeks, records.
-function renderGoalsAnalytics(v, snaps, auto) {
+function renderGoalsAnalytics(v, snaps, past, auto) {
   const M = stepsModel(v), has = M.list.length > 0;
   if (stepPick.date && !M.days.has(stepPick.date)) stepPick = { date: "", src: "" };
   for (const k of ["tiles", "chart", "activity", "records"]) $(`#an-${k}-wrap`)?.classList.toggle("hidden", !has);
@@ -3707,7 +3861,7 @@ function renderGoalsAnalytics(v, snaps, auto) {
   if (!stepScrub) paint($("#an-chart"), has ? stepsChartHTML(v, M, width) : "", auto);
   paint($("#an-activity"), has ? stepsActivityHTML(v, M) : "", auto);
   paint($("#an-records"), has ? stepsRecordsHTML(v, M) : "", auto);
-  const best = recordsHTML(snaps);
+  const best = recordsHTML(snaps.concat(past.filter(p => p.kind === "reps")));     // an ended goal's best day still stands
   paint($("#an-best"), best, auto);
   $("#an-empty")?.classList.toggle("hidden", has);
 }

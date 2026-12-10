@@ -31,6 +31,18 @@ const DashMath = (() => {
     return { first, list };
   }
 
+  // The day each 10% of a goal's target was passed, from what was counted day by day.
+  function tenths(src, target) {
+    const out = [];
+    if (!(target > 0)) return out;
+    let sum = 0, k = 1;
+    for (const d of keysOf(src).sort()) {
+      sum += Number(valueOf(src, d)) || 0;
+      while (k <= 10 && sum >= target * k / 10 - 1e-6) out.push({ pct: 10 * k++, date: d });
+    }
+    return out;
+  }
+
   // The days from `from` through `to`, a zero where nothing was counted. For goals, whose dates are
   // set by hand, where a quiet day is a real zero.
   function range(src, from, to) {
@@ -138,7 +150,7 @@ const DashMath = (() => {
   // 12,400 -> "12.4k", 500 -> "500"
   const abbr = (n) => n >= 1000 ? `${Math.round(n / 100) / 10}k`.replace(".0k", "k") : String(Math.round(n));
 
-  return { add, between, weekday, weekStart, monthStart, series, range, stats, rolling, level, grid, runs, niceMax, ticks, abbr };
+  return { add, between, weekday, weekStart, monthStart, series, range, tenths, stats, rolling, level, grid, runs, niceMax, ticks, abbr };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = DashMath;
