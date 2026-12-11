@@ -876,6 +876,33 @@ button.gl-row-link { width: 100%; background: none; border: 0; border-bottom: 1p
 .rc-row em { min-width: 52px; text-align: right; font-style: normal; font-size: 12.5px; color: var(--text-faint); }
 .rc-row em.now { color: var(--success); font-weight: 700; }
 
+/* Rewards */
+#goals-seg { grid-template-columns: repeat(3, 1fr); }
+.rw-stack { display: grid; gap: 14px; }
+.xp-card .d-head { margin-bottom: 2px; }
+.xp-big { display: block; font-size: 52px; font-weight: 800; letter-spacing: -0.05em; line-height: 1.04; font-variant-numeric: tabular-nums; }
+.rw-card .lg-head { margin-bottom: 2px; }
+.rw-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: 15px; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rw-head span { color: var(--text-dim); font-size: 15px; }
+.rw-row { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+.rw-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.rw-top strong { min-width: 0; font-size: 16px; font-weight: 750; overflow-wrap: anywhere; }
+.rw-top span { font-size: 14px; font-weight: 800; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rw-act { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 10px; }
+.rw-act .btn { min-height: 40px; padding: 0 26px; }
+.rw-prog { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.rw-prog span { font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rw-edit { display: grid; gap: 10px; }
+.rw-btns { display: flex; justify-content: space-between; gap: 10px; }
+.rw-add { width: 100%; margin-top: 12px; }
+.rw-hist { margin-top: 10px; }
+.rw-more { display: block; margin: 8px auto 0; }
+.gl-row strong.good { color: var(--success); }
+.xp-earn { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); }
+.xp-earn span { flex: 1; min-width: 0; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-earn input { width: 84px; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.xp-earn em { width: 22px; font-style: normal; font-size: 12.5px; color: var(--text-dim); }
+
 /* The celebration: a banner that drops in, confetti, and a +N that floats off the button */
 .cheer {
   position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; z-index: 1500;

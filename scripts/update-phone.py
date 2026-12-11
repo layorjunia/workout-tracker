@@ -47,8 +47,8 @@ BACKUPS = ROOT / "backups/phone"
 KEEP_BACKUPS = 10
 PROFILES = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles"
 # Typed in by hand or built up as history: none of these may get smaller across an update.
-MUST_NOT_SHRINK = ["workouts", "tallies", "goals", "pastStepGoals", "exercises", "templates", "days",
-                   "bodyweight", "nutrition", "profile", "settings", "widget settings"]
+MUST_NOT_SHRINK = ["workouts", "tallies", "goals", "pastStepGoals", "xpEarned", "xpSpent", "rewards", "exercises",
+                   "templates", "days", "bodyweight", "nutrition", "profile", "settings", "widget settings"]
 
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + os.environ.get("PATH", "")
 LOG = None

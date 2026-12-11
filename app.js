@@ -848,6 +848,17 @@ function mergeStates(local, remote) {
   out.pastStepGoals = unionById(local.pastStepGoals, remote.pastStepGoals, localNewer)
     .filter(g => !(gTomb[g.id] && gTomb[g.id] >= (g.updatedAt || 0)))
     .sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0) || String(a.id).localeCompare(String(b.id)));
+  // XP: entries and rewards are unioned like goals, and a removal beats anything not edited after it
+  const xTomb = mergeTombs(local.deletedXp, remote.deletedXp);
+  const xLive = (x) => !(xTomb[x.id] && xTomb[x.id] >= (x.updatedAt || 0));
+  out.deletedXp = xTomb;
+  out.xpEarned = unionById(local.xpEarned, remote.xpEarned, localNewer).filter(xLive)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+  out.xpSpent = unionById(local.xpSpent, remote.xpSpent, localNewer).filter(xLive)
+    .sort((a, b) => (a.at || 0) - (b.at || 0) || String(a.id).localeCompare(String(b.id)));
+  out.rewards = unionById(local.rewards, remote.rewards, localNewer).filter(xLive)
+    .sort((a, b) => (a.cost || 0) - (b.cost || 0) || String(a.id).localeCompare(String(b.id)));
+  out.xpSince = [local.xpSince, remote.xpSince].filter(Boolean).sort()[0];
   out.goalsSeeded = !!(local.goalsSeeded || remote.goalsSeeded);
   // Cheers: each goal's note is only rewritten by the device that saw the change, so the newest wins
   const notes = { ...(remote.cheers || {}) };
@@ -1042,6 +1053,7 @@ function migrate(s) {
   s.settings.stepReminder ??= false;
   s.settings.stepReminderHour ??= 19;   // 7 pm local
   s.settings.stepCalApple ??= null;     // "Apple Health says X…"
+  s.settings.xpValues ??= {};           // XP a ring pays, by ring; a ring not listed pays the standard amount
   delete s.settings.stepSource;
   if (!s.stepsKeyedByDayV2) {
     for (const rec of Object.values(s.health?.daily || {})) delete rec?.stepsRawToday;
@@ -1069,6 +1081,11 @@ function migrate(s) {
   s.deletedWorkouts ??= {};
   s.goals ??= [];                // rep-count goals: { id, name, target, start, end, updatedAt, endedOn? }
   s.pastStepGoals ??= [];        // step goals that were ended: { id, target, start, end, endedOn, total, updatedAt }
+  s.xpEarned ??= [];             // XP paid for closed rings: { id: "xp:<day>:<ring>", date, key, name, xp, updatedAt }
+  s.xpSpent ??= [];              // XP spent on rewards: { id, rewardId, name, cost, date, at, updatedAt }
+  s.rewards ??= [];              // what XP can buy, typed in by hand: { id, name, cost, updatedAt }
+  s.deletedXp ??= {};            // id -> when a reward or an entry was removed
+  s.xpSince ??= todayISO();      // XP is paid for this day and the ones after it
   s.tallies ??= [];              // what was done toward them: { id, goalId, date, n, at, updatedAt }
   s.deletedGoals ??= {};
   s.deletedTallies ??= {};
@@ -1301,7 +1318,7 @@ function showView(name) {
   if (name === "library") renderLibrary();
   if (name === "templates") renderTemplates();
   if (name === "health") renderHealth();
-  if (name === "goals") { forgetFx("goals"); renderGoals(); refreshSteps().then(renderGoalsIfIdle); }
+  if (name === "goals") { forgetFx("goals"); renderGoals(); refreshSteps().then(renderGoalsIfIdle); scheduleCheers(900); }
   clearInterval(stepsTimer);
   stepsTimer = null;
   if (name === "steps") {
@@ -2905,7 +2922,7 @@ function floatText(text, rect, color) {
 // seen for the first time fills from empty.
 const fxSeen = new Map();
 const painted = new Map(), busy = new Map(), waiting = new Map();
-const FX_HOSTS = { goals: ["#goals-list", "#goals-past", "#an-tiles", "#an-chart", "#an-activity", "#an-records", "#an-best"], steps: ["#steps-card", "#goal-card"] };
+const FX_HOSTS = { goals: ["#goals-list", "#goals-past", "#rewards-view", "#an-tiles", "#an-chart", "#an-activity", "#an-records", "#an-best"], steps: ["#steps-card", "#goal-card"] };
 // Opening a tab starts its numbers over from empty
 const forgetFx = (surface) => {
   for (const k of [...fxSeen.keys()]) if (k.startsWith(surface + "|")) fxSeen.delete(k);
@@ -3050,6 +3067,74 @@ function goalSnapshots(today = todayISO()) {
   return out;
 }
 
+/* ───────── XP ─────────
+   A ring that closes pays XP once for its day, and a day on which every ring closed pays a bonus.
+   Payments are entries (id "xp:<day>:<ring>", so two devices that notice the same ring write the
+   same entry) and so is spending; the balance is what was paid minus what was spent. An entry never
+   changes once written, so editing a goal later cannot move XP that was already earned. */
+const XP_RING = 10, XP_DAY = 10;
+const xpSum = (list, field) => list.reduce((a, e) => a + (Number(e[field]) || 0), 0);
+const xpBalance = () => xpSum(state.xpEarned, "xp") - xpSum(state.xpSpent, "cost");
+const xpOn = (from, to = from) => xpSum(state.xpEarned.filter(e => e.date >= from && e.date <= to), "xp");
+// What a ring pays: the amount typed in for it, else the standard one. A ring is "steps", a goal's id,
+// or "day" for the bonus.
+const xpValue = (key) => {
+  const v = state.settings.xpValues?.[key];
+  return Number.isInteger(v) && v >= 0 ? v : key === "day" ? XP_DAY : XP_RING;
+};
+
+// The rings that asked something of a day, and whether each closed. Today's come from the snapshots the
+// Today row draws; an earlier day is worked out again from what was counted then. A goal finished that day
+// counts as closed: its daily quota stops the moment it is done.
+function xpRings(date) {
+  const out = { list: [], pending: false };
+  const add = (key, name, g, n) => {
+    const q = dayQuota(g, n);
+    const finished = !!g && g.phase === "reached" && n > 0 && round2(g.total - n) < g.target;
+    if (q > 0 || finished) out.list.push({ key, name, closed: finished || n >= q });
+  };
+  if (date === todayISO()) {
+    for (const s of goalSnapshots(date)) { if (s.provisional) out.pending = true; else add(s.card, s.name, s.g, s.todayN); }
+  } else {
+    if (state.settings.stepLongGoal) add("steps", "Steps", longGoalFromState(date), calSteps(stepsFor(date), date) || 0);
+    for (const goal of state.goals) {
+      if (goal.endedOn && date >= goal.endedOn) continue;          // an ended goal asks nothing of the day it ended or after
+      const r = repGoalView(goal, date);
+      add(goal.id, goal.name, r.g, r.todayN);
+    }
+  }
+  return out;
+}
+
+// Pays what a day has earned and has not been paid yet; returns what was paid just now. An entry he removed stays removed.
+function xpPay(date) {
+  const { list, pending } = xpRings(date), paid = [];
+  const pay = (key, name) => {
+    const id = `xp:${date}:${key}`, xp = xpValue(key);
+    if (!(xp > 0) || state.deletedXp[id] || state.xpEarned.some(e => e.id === id)) return;
+    state.xpEarned.push({ id, date, key, name, xp, updatedAt: Date.now() });
+    paid.push({ key, name, xp });
+  };
+  for (const r of list) if (r.closed) pay(r.key, r.name);
+  if (!pending && list.length >= 2 && list.every(r => r.closed)) pay("day", "All rings closed");
+  return paid;
+}
+
+// The last three days are looked at again now and then, so steps that reached Health late still pay.
+// Nothing before xpSince is ever paid, and a day older than three is settled.
+let xpCaughtUp = 0;
+function xpCatchUp() {
+  const now = Date.now(), today = todayISO();
+  if (now - xpCaughtUp < 60000) return 0;
+  xpCaughtUp = now;
+  let n = 0;
+  for (let back = 3; back >= 1; back--) {
+    const day = addDaysISO(today, -back);
+    if (day >= (state.xpSince || today)) n += xpPay(day).length;
+  }
+  return n;
+}
+
 // ── Noticing: medals earned, rings closed, best days ──
 // state.cheers[key] remembers what each goal was last cheered for. A goal seen for the first
 // time is only noted down, so nothing already done gets celebrated after the fact.
@@ -3066,9 +3151,10 @@ const medalEvent = (s, lvl) => ({
   sub: `${MEDAL_LINES[lvl]} · ${fmt(s.g.total, 2)} of ${fmt(s.g.target, 2)}`,
   short: `${s.name} ${lvl * 10}%`,
 });
-const ringEvent = (s) => ({ weight: 1, s, emoji: s.emoji, title: `${s.name} ring closed`, sub: `${fmt(s.todayN, 2)} today`, short: `${s.name} ring` });
+const xpNote = (xp) => xp ? ` · +${fmt(xp)} XP` : "";
+const ringEvent = (s, xp) => ({ weight: 1, s, emoji: s.emoji, title: `${s.name} ring closed`, sub: `${fmt(s.todayN, 2)} today${xpNote(xp)}`, short: `${s.name} ring` });
 const bestEvent = (s, b) => ({ weight: 2, s, emoji: "⭐", title: "New best day", sub: `${s.name} · ${fmt(b.n, 2)}, was ${fmt(b.before, 2)}`, short: `${s.name} best day` });
-const dayEvent = (rings) => ({ weight: 4, s: null, emoji: "🎉", title: "All rings closed", sub: `${rings} of ${rings} today`, short: "all rings" });
+const dayEvent = (rings, xp) => ({ weight: 4, s: null, emoji: "🎉", title: "All rings closed", sub: `${rings} of ${rings} today${xpNote(xp)}`, short: "all rings" });
 
 function checkCheers(quiet = false) {
   clearTimeout(cheersTimer);
@@ -3076,7 +3162,9 @@ function checkCheers(quiet = false) {
   const today = todayISO(), now = Date.now();
   const notes = (state.cheers ||= {});
   const events = [];
-  let changed = false, rings = 0, closedRings = 0;
+  const paid = new Map(xpPay(today).map(p => [p.key, p.xp]));       // XP for the rings closed today
+  const late = xpCatchUp();                                         // and for the last days, if they went unnoticed
+  let changed = paid.size > 0 || late > 0, rings = 0, closedRings = 0;
   const touch = (n) => { n.at = now; changed = true; };
   for (const s of goalSnapshots(today)) {
     if (s.provisional) continue;
@@ -3089,15 +3177,16 @@ function checkCheers(quiet = false) {
     if (!n) { notes[s.key] = { lvl, ring: closed ? today : "", best: record ? today : "", at: now }; changed = true; continue; }
     if (lvl > n.lvl) events.push(medalEvent(s, lvl));
     if (lvl !== n.lvl) { n.lvl = lvl; touch(n); }
-    if (closed && n.ring !== today) { events.push(ringEvent(s)); n.ring = today; touch(n); }
+    if (closed && n.ring !== today) { events.push(ringEvent(s, paid.get(s.card))); n.ring = today; touch(n); }
     else if (!closed && n.ring === today) { n.ring = ""; touch(n); }
     if (record && n.best !== today) { events.push(bestEvent(s, best)); n.best = today; touch(n); }
   }
   const allClosed = rings >= 2 && closedRings === rings, day = notes.day;
   if (!day) { notes.day = { ring: allClosed ? today : "", at: now }; changed = true; }
-  else if (allClosed && day.ring !== today) { events.push(dayEvent(rings)); day.ring = today; touch(day); }
+  else if (allClosed && day.ring !== today) { events.push(dayEvent(rings, paid.get("day"))); day.ring = today; touch(day); }
   else if (!allClosed && day.ring === today) { day.ring = ""; touch(day); }
   if (changed) saveState();
+  if (paid.size || late) renderGoalsIfIdle();
   if (!quiet) cheer(events);
   return events;
 }
@@ -3529,7 +3618,8 @@ function todayStripHTML(snaps) {
       <span class="td-of${!done && p >= 0.75 ? " near" : ""}">${!done && p >= 0.75 ? `${fmt(quota - s.todayN, 2)} to go` : `of ${fmt(quota, 2)}`}</span>
     </button>`;
   };
-  return `<div class="card td-card"><div class="lg-head"><strong>Today</strong><span${closed === live.length ? ' class="all"' : ""}>${closed} of ${live.length}</span></div><div class="td-rings">${live.map(dial).join("")}</div></div>`;
+  const xpNow = xpOn(todayISO());
+  return `<div class="card td-card"><div class="lg-head"><strong>Today</strong><span${closed === live.length ? ' class="all"' : ""}>${closed} of ${live.length}${xpNow ? ` · +${fmt(xpNow)} XP` : ""}</span></div><div class="td-rings">${live.map(dial).join("")}</div></div>`;
 }
 
 // Each goal's biggest day, as a shelf under the cards
@@ -3540,7 +3630,7 @@ function recordsHTML(snaps, today = todayISO()) {
     `<div class="rc-row"><span>${escapeHtml(s.name)}</span><strong>${fmt(b.n, 2)}</strong><em${b.date === today ? ' class="now"' : ""}>${b.date === today ? "Today" : longDate(b.date)}</em></div>`).join("")}</div>`;
 }
 
-let goalsSeg = "goals";               // which view of the Goals tab is open: "goals" or "analytics"
+let goalsSeg = "goals";               // which view of the Goals tab is open: "goals", "analytics" or "rewards"
 
 function renderGoals(auto = false) {
   const host = $("#goals-list");
@@ -3548,6 +3638,8 @@ function renderGoals(auto = false) {
   $$("#goals-seg [data-gseg]").forEach(b => b.classList.toggle("active", b.dataset.gseg === goalsSeg));
   $("#gseg-goals")?.classList.toggle("hidden", goalsSeg !== "goals");
   $("#gseg-analytics")?.classList.toggle("hidden", goalsSeg !== "analytics");
+  $("#gseg-rewards")?.classList.toggle("hidden", goalsSeg !== "rewards");
+  if (goalsSeg === "rewards") { renderRewards(auto); return; }
   const v = stepView(), snaps = goalSnapshots(), past = pastGoals();
   if (goalsSeg === "analytics") { renderGoalsAnalytics(v, snaps, past, auto); return; }
   const steps = v.longGoal
@@ -3559,7 +3651,7 @@ function renderGoals(auto = false) {
 
 // For refreshes nobody asked for: never redraw under a half-typed number.
 function renderGoalsIfIdle() {
-  const host = $("#goals-list");
+  const host = $(goalsSeg === "rewards" ? "#rewards-view" : "#goals-list");
   if (!host || !$("#view-goals.active") || host.contains(document.activeElement)) return;
   renderGoals(true);
 }
@@ -3656,6 +3748,174 @@ function bindGoals() {
     const input = list.querySelector(`[data-gl-field="name"][data-id="${goal.id}"]`);
     input?.focus(); input?.select();
   };
+}
+
+/* ───────── Rewards ─────────
+   The third view of the Goals tab: the XP balance, the rewards he typed in himself (nothing is pre-filled),
+   what each ring pays, and the ledger behind the balance. */
+let rewardDraft = null;               // a reward being typed in, not yet added: { name, cost }
+let rewardEditing = null;             // id of the reward whose editor is open
+let xpHistoryOpen = false, xpHistoryLimit = 40;
+const rewardsSorted = () => [...state.rewards].sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+
+function redeemReward(id) {
+  const r = state.rewards.find(x => x.id === id);
+  if (!r || xpBalance() < r.cost) return null;
+  const now = Date.now();
+  const entry = { id: uid(), rewardId: r.id, name: r.name, cost: r.cost, date: todayISO(), at: now, updatedAt: now };
+  state.xpSpent.push(entry);
+  saveState();
+  return entry;
+}
+
+function removeXpEntry(id) {
+  state.xpEarned = state.xpEarned.filter(e => e.id !== id);
+  state.xpSpent = state.xpSpent.filter(e => e.id !== id);
+  state.deletedXp[id] = Date.now();
+  saveState();
+}
+
+function removeReward(id) {
+  state.rewards = state.rewards.filter(r => r.id !== id);
+  state.deletedXp[id] = Date.now();
+  saveState();
+}
+
+function rewardsHTML() {
+  const today = todayISO(), bal = xpBalance();
+  const earned = xpSum(state.xpEarned, "xp"), spent = xpSum(state.xpSpent, "cost");
+  const balanceCard = `
+    <div class="card d-card xp-card">
+      <div class="d-head"><span class="d-kicker">XP</span></div>
+      <strong class="xp-big" data-roll="${bal}" data-rk="goals|xp|balance">${fmt(bal)}</strong>
+      <div class="d-tiles three">
+        ${dTile("Today", `+${fmt(xpOn(today))}`)}
+        ${dTile("This week", `+${fmt(xpOn(DashMath.weekStart(today), today))}`)}
+        ${dTile("Earned", fmt(earned), { sub: `${fmt(spent)} spent` })}
+      </div>
+    </div>`;
+  const fields = (attr, id, name, cost) => `
+        <label class="col"><span class="label">Reward</span><input type="text" ${attr}="name" ${id} value="${escapeHtml(name)}" autocomplete="off"></label>
+        <label class="col"><span class="label">Costs (XP)</span><input type="text" inputmode="numeric" ${attr}="cost" ${id} value="${escapeHtml(cost)}" autocomplete="off"></label>`;
+  const rows = rewardsSorted().map(r => {
+    if (rewardEditing === r.id) return `
+      <div class="rw-row" data-reward="${r.id}"><div class="rw-edit">${fields("data-rw-field", `data-id="${r.id}"`, r.name, String(r.cost))}
+        <div class="rw-btns"><button class="btn btn-ghost danger" data-rw-remove="${r.id}">Delete</button><button class="btn btn-primary" data-rw-edit="${r.id}">Done</button></div>
+      </div></div>`;
+    const can = bal >= r.cost;
+    return `
+      <div class="rw-row" data-reward="${r.id}">
+        <div class="rw-top"><strong>${escapeHtml(r.name)}</strong><span>${fmt(r.cost)} XP</span></div>
+        <div class="rw-act">
+          ${can ? `<button class="btn btn-primary" data-rw-redeem="${r.id}">Redeem</button>`
+                : `<div class="rw-prog"><div class="wk-bar"><i style="width:${Math.max(0, Math.min(100, bal / r.cost * 100)).toFixed(1)}%"></i></div><span>${fmt(r.cost - bal)} to go</span></div>`}
+          <button class="gl-link dim" data-rw-edit="${r.id}">Edit</button>
+        </div>
+      </div>`;
+  }).join("");
+  const form = rewardDraft ? `
+      <div class="rw-row"><div class="rw-edit">${fields("data-rw-new", "", rewardDraft.name, rewardDraft.cost)}
+        <div class="rw-btns"><button class="btn btn-ghost" data-rw-cancel="1">Cancel</button><button class="btn btn-primary" data-rw-save="1">Add</button></div>
+      </div></div>`
+    : `<button class="btn btn-secondary rw-add" data-rw-add="1">Add reward</button>`;
+  const rewardsCard = `<div class="card rw-card"><div class="lg-head"><strong>Rewards</strong></div>${rows}${form}</div>`;
+
+  // What each ring pays: steps, every running goal, and the bonus for a day with every ring closed
+  const rings = (state.settings.stepLongGoal ? [["steps", "Steps"]] : []).concat(activeGoals().map(g => [g.id, g.name]));
+  if (rings.length >= 2) rings.push(["day", "All rings closed"]);
+  const earnRow = ([key, name]) => `<label class="xp-earn"><span>${escapeHtml(name)}</span><input type="text" inputmode="numeric" data-rw-xp="${key}" value="${xpValue(key)}" aria-label="XP for ${escapeHtml(name)}"><em>XP</em></label>`;
+  const earnCard = rings.length ? `<div class="card rw-card"><div class="lg-head"><strong>Earning</strong><span>each day</span></div>${rings.map(earnRow).join("")}</div>` : "";
+
+  const entries = [
+    ...state.xpEarned.map(e => ({ id: e.id, date: e.date, name: e.name, n: e.xp, spend: false, t: e.updatedAt || 0 })),
+    ...state.xpSpent.map(e => ({ id: e.id, date: e.date, name: e.name, n: e.cost, spend: true, t: e.at || 0 })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.t - a.t);
+  const shown = entries.slice(0, xpHistoryLimit);
+  const historyCard = entries.length ? `
+    <div class="card rw-card">
+      <button class="rw-head" data-rw-history="1"><strong>History</strong><span>${xpHistoryOpen ? "▾" : "▸"}</span></button>
+      ${xpHistoryOpen ? `<div class="gl-hist rw-hist">${shown.map(h => `<div class="gl-row"><span>${prettyDate(h.date)} · ${escapeHtml(h.name)}</span><strong class="${h.spend ? "" : "good"}">${h.spend ? "−" : "+"}${fmt(h.n)}</strong><button class="gl-x" data-xp-del="${h.id}" aria-label="Remove entry">×</button></div>`).join("")}</div>
+        ${entries.length > shown.length ? `<button class="gl-link rw-more" data-rw-more="1">Show more</button>` : ""}` : ""}
+    </div>` : "";
+  return `<div class="rw-stack">${balanceCard}${rewardsCard}${earnCard}${historyCard}</div>`;
+}
+
+function renderRewards(auto = false) {
+  paint($("#rewards-view"), rewardsHTML(), auto);
+}
+
+function bindRewards() {
+  const host = $("#rewards-view");
+  if (!host) return;
+  const again = () => renderRewards();
+  const addReward = () => {
+    const name = (rewardDraft?.name || "").trim(), cost = Math.round(parseTarget(rewardDraft?.cost || ""));
+    if (!name) { toast("Name the reward"); return; }
+    if (!(cost > 0)) { toast("Enter its cost in XP"); return; }
+    state.rewards.push({ id: uid(), name, cost, updatedAt: Date.now() });
+    rewardDraft = null;
+    saveState();
+    again();
+  };
+  host.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.rwAdd) { rewardDraft = { name: "", cost: "" }; rewardEditing = null; again(); host.querySelector('[data-rw-new="name"]')?.focus(); }
+    else if (d.rwCancel) { rewardDraft = null; again(); }
+    else if (d.rwSave) addReward();
+    else if (d.rwEdit) { rewardEditing = rewardEditing === d.rwEdit ? null : d.rwEdit; rewardDraft = null; again(); }
+    else if (d.rwRemove) {
+      const r = state.rewards.find(x => x.id === d.rwRemove);
+      if (r && confirm(`Delete ${r.name}?`)) { removeReward(r.id); rewardEditing = null; again(); }
+    }
+    else if (d.rwRedeem) {
+      const r = state.rewards.find(x => x.id === d.rwRedeem);
+      if (!r || !confirm(`Redeem ${r.name} for ${fmt(r.cost)} XP?`)) return;
+      const spent = redeemReward(r.id);
+      if (!spent) { toast("Not enough XP"); again(); return; }
+      cheer([{ weight: 4, s: null, emoji: "🎁", title: spent.name, sub: `−${fmt(spent.cost)} XP · ${fmt(xpBalance())} left`, short: spent.name }]);
+      again();
+    }
+    else if (d.rwHistory) { xpHistoryOpen = !xpHistoryOpen; again(); }
+    else if (d.rwMore) { xpHistoryLimit += 40; again(); }
+    else if (d.xpDel) {
+      const spent = state.xpSpent.find(x => x.id === d.xpDel), earned = state.xpEarned.find(x => x.id === d.xpDel);
+      const ask = spent ? `Undo ${spent.name} and get ${fmt(spent.cost)} XP back?`
+        : earned ? `Remove ${fmt(earned.xp)} XP for ${earned.name} on ${prettyDate(earned.date)}?` : "";
+      if (ask && confirm(ask)) { removeXpEntry(d.xpDel); again(); }
+    }
+  });
+  host.addEventListener("input", (e) => {
+    const f = e.target.closest("[data-rw-new]");
+    if (f && rewardDraft) rewardDraft[f.dataset.rwNew] = f.value;
+  });
+  host.addEventListener("keydown", (e) => {
+    const f = e.target.closest("[data-rw-new]");
+    if (e.key !== "Enter" || !f) return;
+    e.preventDefault();
+    if (f.dataset.rwNew === "name") host.querySelector('[data-rw-new="cost"]')?.focus(); else addReward();
+  });
+  // Edits are saved as they are typed in; the view is not redrawn, so the next field keeps the cursor
+  host.addEventListener("change", (e) => {
+    const f = e.target.closest("[data-rw-field]");
+    if (f) {
+      const r = state.rewards.find(x => x.id === f.dataset.id);
+      if (!r) return;
+      if (f.dataset.rwField === "name") { const name = f.value.trim(); if (name) r.name = name; f.value = r.name; }
+      else { const cost = Math.round(parseTarget(f.value)); if (cost > 0) r.cost = cost; f.value = r.cost; }
+      r.updatedAt = Date.now();
+      saveState();
+      return;
+    }
+    const x = e.target.closest("[data-rw-xp]");
+    if (x) {
+      const key = x.dataset.rwXp;
+      if (/\d/.test(x.value)) (state.settings.xpValues ||= {})[key] = Math.max(0, Math.min(100000, Math.round(parseTarget(x.value))));
+      x.value = xpValue(key);
+      saveState();
+    }
+  });
 }
 
 /* ───────── Steps dashboard ─────────
@@ -4788,6 +5048,7 @@ function init() {
   window.addEventListener("resize", markIsland);
   bindEvents();
   bindGoals();
+  bindRewards();
   bindAnalytics();
   // The service worker is the offline layer for BOTH the web PWA and the
   // native shell (which loads the live site in remote mode — WKAppBoundDomains
@@ -4854,6 +5115,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) flush
   // If there's an in-progress workout (last one with empty entries from a refresh), revive it
   const inProgress = state.workouts.find(w => w.date === todayISO() && w.entries.length > 0 && w.entries.some(e => e.sets.some(s => s.load === "" && s.reps === "")));
   // Don't auto-revive — make user explicitly start. activeWorkoutId stays null.
+  scheduleCheers(2500);                  // XP for rings already closed, even before anything is saved
   showView("steps");
 }
 
