@@ -16,3 +16,8 @@ scripts/.asc-env
 store/screenshots/
 www/
 backups/
+# Jacob's own data: kept on this Mac, never published
+*.xlsx
+historical-sessions.json
+seed-exercises.json
+.claude/settings.local.json

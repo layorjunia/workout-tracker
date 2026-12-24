@@ -1,10 +1,14 @@
-// Firebase cloud sync — ES module SOURCE. Bundled by esbuild into
+// Firebase accounts, cloud sync and friend sharing — ES module SOURCE. Bundled by esbuild into
 // vendor/firebase-sync.bundle.js (see `npm run build:vendor`) so the app has no
 // runtime dependency on a CDN and works fully offline. Exposes window.WorkoutSync
-// for app.js (a plain script).
+// for app.js, account.js and friends.js (plain scripts).
 //
-// Storage model: one document per user at /users/{uid}:
-//   { state: <full app state>, updatedAt: serverTimestamp, deviceId, clientTime }
+// Storage (rules in firebase/firestore.rules):
+//   /users/{uid}                 the full app state, the owner's alone
+//   /users/{uid}/private/social  the owner's friend list and block list, the owner's alone
+//   /handles/{name}              name -> uid, so a friend can be added by name
+//   /friendCards/{uid}           what a person shares, readable by the people they added
+//   /requests/{to}/from/{from}   friend invitations
 //
 // Sync policy:
 //   • Local-first. localStorage is always written first (app.js); the cloud push
@@ -20,15 +24,15 @@
 import { initializeApp } from "firebase/app";
 import {
   initializeAuth, signOut, onAuthStateChanged,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  GoogleAuthProvider, signInWithPopup, browserPopupRedirectResolver,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile,
+  sendPasswordResetEmail, updatePassword, verifyBeforeUpdateEmail,
   indexedDBLocalPersistence, browserLocalPersistence,
   EmailAuthProvider, reauthenticateWithCredential, deleteUser,
 } from "firebase/auth";
 import {
   initializeFirestore, persistentLocalCache, persistentSingleTabManager,
-  doc, setDoc, getDoc, getDocFromServer, onSnapshot, serverTimestamp,
-  waitForPendingWrites, enableNetwork, deleteDoc,
+  doc, collection, setDoc, getDoc, getDocFromServer, getDocsFromServer, updateDoc, deleteDoc, onSnapshot,
+  serverTimestamp, arrayUnion, arrayRemove, deleteField, waitForPendingWrites, enableNetwork,
 } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -45,7 +49,7 @@ const app = initializeApp(firebaseConfig);
 // browserPopupRedirectResolver, which on an iPhone user-agent proactively loads
 // the auth iframe from authDomain and awaits a handshake that never completes
 // under Capacitor's capacitor://localhost origin — so signInWithEmailAndPassword
-// hangs forever in the native app. Email/PIN doesn't need the resolver at all.
+// hangs forever in the native app. Email and password don't need the resolver at all.
 const auth = initializeAuth(app, {
   persistence: [indexedDBLocalPersistence, browserLocalPersistence],
 });
@@ -76,6 +80,7 @@ function getDeviceId() {
 const deviceId = getDeviceId();
 
 let currentUser = null;
+let pendingName = "";             // typed at sign-up; the account gets it a moment after it is created
 let unsubscribeSnapshot = null;
 let pushTimer = null;
 let lastPushAt = 0;
@@ -169,12 +174,15 @@ function subscribeSnapshot() {
   });
 }
 
+const accountOf = (user) => user && {
+  uid: user.uid, email: user.email || "", name: user.displayName || pendingName,
+  pinName: (user.email || "").endsWith(NAME_DOMAIN) ? user.email.slice(0, -NAME_DOMAIN.length) : "",
+};
+
 onAuthStateChanged(auth, async (user) => {
   currentUser = user || null;
   if (user) deletingAccount = false;
-  window.__onAuthChanged?.(user
-    ? { uid: user.uid, email: user.email, name: user.displayName, photoURL: user.photoURL }
-    : null);
+  window.__onAuthChanged?.(user ? accountOf(user) : null);
   notifyStatus();
   if (!user) {
     if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
@@ -200,93 +208,213 @@ onAuthStateChanged(auth, async (user) => {
 window.addEventListener("online", () => { online = true; notifyStatus(); flushAfterReconnect(); });
 window.addEventListener("offline", () => { online = false; notifyStatus(); });
 
-// ───────── Auth helpers ─────────
-function toAuthEmail(identifier) {
-  const s = String(identifier || "").trim();
-  if (s.includes("@")) return s.toLowerCase();
-  const clean = s.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  if (!clean) throw new Error("Enter a name or email");
-  return `${clean}@workout-tracker.local`;
+// ───────── Accounts ─────────
+// Accounts made with a name and a 4-digit PIN (the only kind before email accounts) use a
+// placeholder address and a lengthened PIN as the password. They keep working.
+const NAME_DOMAIN = "@workout-tracker.local";
+const PIN_SUFFIX = ".wtapp2026";   // Firebase requires ≥6-char passwords; a PIN account types 4 digits
+const nameSlug = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const isPin = (s) => /^\d{4}$/.test(String(s || ""));
+const needOnline = (what) => { if (!online) throw new Error(`You're offline — ${what} needs a connection.`); };
+
+function authError(e, fallback) {
+  const c = e?.code || "";
+  if (c === "auth/network-request-failed") return new Error("No connection — try again when you have signal");
+  if (c === "auth/too-many-requests") return new Error("Too many tries. Wait a few minutes.");
+  if (c === "auth/invalid-email" || c === "auth/invalid-new-email" || c === "auth/missing-email") return new Error("That email doesn't look right");
+  if (c === "auth/email-already-in-use") return new Error("There's already an account for that email — sign in instead");
+  if (c === "auth/weak-password") return new Error("Use a longer password");
+  return new Error(fallback || "That didn't work. Try again.");
 }
 
-// Firebase requires ≥6-char passwords; the user only ever types 4 digits.
-const PIN_SUFFIX = ".wtapp2026";
-
-async function signInWithPIN(identifier, pin) {
-  const email = toAuthEmail(identifier);
-  const rawPin = String(pin || "");
-  if (!/^\d{4}$/.test(rawPin)) throw new Error("PIN must be exactly 4 digits");
-  if (!online) throw new Error("You're offline — sign in needs a connection (your workouts are still saved locally).");
-  const password = rawPin + PIN_SUFFIX;
+async function signUp({ name, email, password }) {
+  needOnline("creating an account");
+  const address = String(email || "").trim().toLowerCase();
+  if (address.endsWith(NAME_DOMAIN)) throw new Error("That email doesn't look right");
+  pendingName = String(name || "").trim().slice(0, 40);
   try {
-    await signInWithEmailAndPassword(auth, email, password);
-    return { created: false, email };
+    const cred = await createUserWithEmailAndPassword(auth, address, password);
+    await updateProfile(cred.user, { displayName: pendingName }).catch(() => {});
   } catch (e) {
-    if (e.code === "auth/user-not-found" || e.code === "auth/invalid-credential") {
-      try {
-        await createUserWithEmailAndPassword(auth, email, password);
-        return { created: true, email };
-      } catch (e2) {
-        if (e2.code === "auth/email-already-in-use") throw new Error("Wrong PIN for that name");
-        throw e2;
-      }
-    }
-    if (e.code === "auth/wrong-password") throw new Error("Wrong PIN");
-    if (e.code === "auth/network-request-failed") throw new Error("No connection — try again when you have signal");
-    throw e;
+    pendingName = "";
+    throw authError(e);
   }
 }
 
-async function signInGoogle() {
-  // Web only — needs the popup resolver we deliberately don't install globally.
-  const provider = new GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+// An email with its password, or the name and PIN an older account was made with.
+async function signIn(identifier, secret) {
+  needOnline("signing in");
+  const id = String(identifier || "").trim().toLowerCase();
+  const byName = !id.includes("@");
+  if (byName && !nameSlug(id)) throw new Error("Enter your email or name");
+  const address = byName ? nameSlug(id) + NAME_DOMAIN : id;
+  const tries = byName
+    ? [isPin(secret) ? secret + PIN_SUFFIX : secret]
+    : [secret, ...(isPin(secret) ? [secret + PIN_SUFFIX] : [])];
+  for (const password of tries) {
+    try { await signInWithEmailAndPassword(auth, address, password); return; }
+    catch (e) {
+      if (!["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-login-credentials"].includes(e?.code)) throw authError(e);
+    }
+  }
+  throw new Error(byName ? "Wrong name or PIN" : "Wrong email or password");
+}
+
+async function resetPassword(email) {
+  needOnline("resetting a password");
+  const address = String(email || "").trim().toLowerCase();
+  if (!address.includes("@") || address.endsWith(NAME_DOMAIN)) throw new Error("Enter the email you signed up with");
+  try { await sendPasswordResetEmail(auth, address); }
+  catch (e) { throw authError(e, "Couldn't send the reset email"); }
+}
+
+// Proves it is really the owner before anything that can't be taken back. The secret is a password
+// or, on a name account, the PIN.
+async function reauth(secret) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("You're not signed in");
+  const tries = [secret, ...(isPin(secret) ? [secret + PIN_SUFFIX] : [])];
+  for (const password of tries) {
+    try { await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password)); return user; }
+    catch (e) {
+      if (!["auth/invalid-credential", "auth/wrong-password", "auth/invalid-login-credentials"].includes(e?.code)) throw authError(e);
+    }
+  }
+  throw new Error(user.email?.endsWith(NAME_DOMAIN) ? "Wrong PIN" : "Wrong password");
+}
+
+// A name account moves to an email and password. The address changes once the link in the email
+// is tapped; until then the name works with the new password.
+async function addEmailLogin({ secret, email, password }) {
+  needOnline("adding an email");
+  const address = String(email || "").trim().toLowerCase();
+  if (!address.includes("@") || address.endsWith(NAME_DOMAIN)) throw new Error("Enter your email");
+  if (String(password || "").length < 8) throw new Error("Use at least 8 characters");
+  const user = await reauth(secret);
+  try {
+    await updatePassword(user, password);
+    await verifyBeforeUpdateEmail(user, address);
+  } catch (e) { throw authError(e); }
 }
 
 async function signOutOfApp() {
   await signOut(auth);
+  pendingName = "";
   if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
 }
 
-// Apple requires an in-app way to delete an account. Confirm the PIN again (Firebase only deletes
-// an account after a recent sign-in), remove the cloud copy of the data, then the account itself.
-async function deleteAccount(pin) {
-  const user = auth.currentUser;
-  if (!user) throw new Error("You're not signed in");
-  const rawPin = String(pin || "");
-  if (!/^\d{4}$/.test(rawPin)) throw new Error("PIN must be exactly 4 digits");
-  if (!online) throw new Error("You're offline — deleting your account needs a connection.");
-  try {
-    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, rawPin + PIN_SUFFIX));
-  } catch (e) {
-    if (e.code === "auth/wrong-password" || e.code === "auth/invalid-credential") throw new Error("Wrong PIN");
-    if (e.code === "auth/network-request-failed") throw new Error("No connection — try again when you have signal");
-    throw e;
-  }
-  // From here nothing may write the document again: a queued push would bring it back.
+// Apple requires an in-app way to delete an account. Confirm the password or PIN again (Firebase only
+// deletes an account after a recent sign-in), remove everything stored for it, then the account itself.
+async function deleteAccount(secret) {
+  needOnline("deleting your account");
+  const user = await reauth(secret);
+  // From here nothing may write the documents again: a queued push would bring them back.
   deletingAccount = true;
   if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
   pendingPush = false;
   if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+  const me = user.uid;
   try {
-    await deleteDoc(doc(db, "users", user.uid));
+    const mine = await getDocFromServer(socialRef(me));
+    const social = mine.exists() ? mine.data() : {};
+    for (const friend of Object.keys(social.friends || {})) await deleteDoc(requestRef(friend, me)).catch(() => {});
+    const incoming = await getDocsFromServer(collection(db, "requests", me, "from")).catch(() => null);
+    for (const r of incoming?.docs || []) await deleteDoc(r.ref).catch(() => {});
+    await deleteDoc(cardRef(me));
+    if (social.handle) await deleteDoc(handleRef(social.handle)).catch(() => {});
+    await deleteDoc(socialRef(me));
+    await deleteDoc(doc(db, "users", me));
     await deleteUser(user);
+    pendingName = "";
   } catch (e) {
     console.error("[sync] delete account failed:", e);
     deletingAccount = false;
     subscribeSnapshot();
     notifyStatus();
-    if (e.code === "auth/network-request-failed") throw new Error("No connection — try again when you have signal");
+    if (e.code === "auth/network-request-failed" || e.code === "unavailable") throw new Error("No connection — try again when you have signal");
     throw new Error("Couldn't delete the account. Try again in a moment.");
   }
 }
 
+// ───────── Friends storage ─────────
+const socialRef = (uid) => doc(db, "users", uid, "private", "social");
+const handleRef = (name) => doc(db, "handles", name);
+const cardRef = (uid) => doc(db, "friendCards", uid);
+const requestRef = (to, from) => doc(db, "requests", to, "from", from);
+
+// Friend actions wait for the server, so they can't be queued offline, and they never hang. The call is
+// only made once it can go out: a write started offline would be sent later without anyone asking.
+async function toServer(call) {
+  needOnline("that");
+  if (deletingAccount) throw new Error("Account is being deleted");
+  return Promise.race([call(), new Promise((_, rej) => setTimeout(() => rej(new Error("No connection — try again when you have signal")), 15000))]);
+}
+const me = () => { if (!currentUser) throw new Error("You're not signed in"); return currentUser.uid; };
+// Server first, so a change made on another phone is seen; the cache when offline.
+async function readDoc(ref) {
+  try { const s = await getDocFromServer(ref); return { ok: true, data: s.exists() ? s.data() : null }; }
+  catch (e) {
+    if (e.code === "permission-denied") return { ok: false, denied: true };
+    const s = await getDoc(ref).catch(() => null);
+    return s?.exists() ? { ok: true, data: s.data(), cached: true } : { ok: false, offline: true };
+  }
+}
+
+const social = {
+  async readMine() {
+    const r = await readDoc(socialRef(me()));
+    if (!r.ok) throw new Error(r.denied ? "Couldn't load friends" : "No connection — try again when you have signal");
+    return r.data || {};
+  },
+  async saveMine(patch) { await toServer(() => setDoc(socialRef(me()), patch, { merge: true })); },
+  async lookupHandle(name) {
+    const r = await readDoc(handleRef(name));
+    if (!r.ok) throw new Error("No connection — try again when you have signal");
+    return r.data;
+  },
+  // A name never changes hands: taken names are refused here and by the rules.
+  async claimHandle(name, displayName) {
+    const uid = me();
+    needOnline("that");
+    const held = await social.lookupHandle(name);
+    if (held && held.uid !== uid) throw new Error("taken");
+    if (!held) {
+      try { await toServer(() => setDoc(handleRef(name), { uid, name: displayName })); }
+      catch (e) { if (e.code === "permission-denied") throw new Error("taken"); throw e; }
+    }
+    await social.saveMine({ handle: name });
+    const card = await readDoc(cardRef(uid));
+    if (!card.ok) throw new Error("No connection — try again when you have signal");
+    if (!card.data) await toServer(() => setDoc(cardRef(uid), { name: displayName, handle: name, viewers: [], updatedAt: Date.now() }));
+    else await toServer(() => updateDoc(cardRef(uid), { name: displayName, handle: name }));
+  },
+  async updateCard(fields) { await toServer(() => updateDoc(cardRef(me()), fields)); },
+  async readCard(uid) {
+    const r = await readDoc(cardRef(uid));
+    return r.ok ? { status: r.data ? "ok" : "missing", data: r.data, cached: !!r.cached } : { status: r.denied ? "denied" : "offline" };
+  },
+  async addViewer(uid) { await toServer(() => updateDoc(cardRef(me()), { viewers: arrayUnion(uid) })); },
+  async removeViewer(uid) { await toServer(() => updateDoc(cardRef(me()), { viewers: arrayRemove(uid) })); },
+  async setFriend(uid, info) { await toServer(() => setDoc(socialRef(me()), { friends: { [uid]: info } }, { merge: true })); },
+  async unsetFriend(uid) { await toServer(() => updateDoc(socialRef(me()), { [`friends.${uid}`]: deleteField() })); },
+  async block(uid, name) { await social.saveMine({ blocked: arrayUnion(uid), blockedNames: { [uid]: name } }); },
+  async unblock(uid) { await toServer(() => updateDoc(socialRef(me()), { blocked: arrayRemove(uid), [`blockedNames.${uid}`]: deleteField() })); },
+  async sendRequest(to, handle) { await toServer(() => setDoc(requestRef(to, me()), { handle, at: Date.now() })); },
+  async listRequests() {
+    const snap = await toServer(() => getDocsFromServer(collection(db, "requests", me(), "from")));
+    return snap.docs.map((d) => ({ from: d.id, ...d.data() }));
+  },
+  async deleteRequest(to, from) { await toServer(() => deleteDoc(requestRef(to, from))); },
+};
+
 window.WorkoutSync = {
-  signInWithPIN,
-  signInGoogle,
+  signUp,
+  signIn,
+  resetPassword,
+  addEmailLogin,
   signOut: signOutOfApp,
   deleteAccount,
+  social,
   scheduleCloudPush,
   forcePush: doCloudPush,
   flushAfterReconnect,

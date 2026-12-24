@@ -20,11 +20,11 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="dim">Sets &amp; Steps · Effective November 3, 2026</p>
+  <p class="dim">Sets &amp; Steps · Effective December 23, 2026</p>
 
   <p>Sets &amp; Steps (“the app”) is published by Illuminate Drones, LLC (“we”). This page explains what the app does with your information.</p>
 
-  <p><strong>The short version.</strong> Your workouts and health numbers stay on your iPhone unless you choose to sign in. If you sign in, a copy syncs to your account so it is on all your devices. We do not sell your data, show ads, or track you across other apps and websites.</p>
+  <p><strong>The short version.</strong> Your workouts and health numbers stay on your iPhone unless you choose to sign in. If you sign in, a copy syncs to your account so it is on all your devices. If you add friends, they see the progress you leave switched on, and nothing else. We do not sell your data, show ads, or track you across other apps and websites.</p>
 
   <h2>What the app keeps on your device</h2>
   <p>Workouts, sets, exercises and templates; goals and tallies; nutrition entries; body weight; profile details you enter (height, weight, age, sex, activity level); settings; and daily health summaries.</p>
@@ -32,9 +32,13 @@
   <h2>Apple Health</h2>
   <p>If you allow it, the iPhone app reads these from Apple Health: steps, heart rate, resting heart rate, heart rate variability, blood oxygen, sleep, active energy, body weight, body fat, workouts, and dietary energy, protein, carbohydrates and fat. It uses them only to show your steps, streaks, trends and goals inside the app and its Home Screen widget. The app never writes to Apple Health. Health data is not used for advertising, marketing or data mining, and is not shared with anyone for those purposes. You can change what the app may read at any time in Settings → Health → Data Access &amp; Devices.</p>
 
-  <h2>Signing in (optional)</h2>
-  <p>You can use the app without an account. If you sign in with a name (or email) and a 4-digit PIN, the app creates an account with Google Firebase Authentication. When you enter a name instead of an email, the app turns it into a placeholder address ending in @workout-tracker.local so the account has a unique ID. Your PIN is used as your password; Firebase stores only a protected form of it.</p>
-  <p>A copy of your app data, everything listed above including the daily health summaries the app has saved, is stored in Google Cloud Firestore under your account so it syncs between your devices. Data is encrypted in transit, and Google encrypts stored data at rest.</p>
+  <h2>Accounts (optional)</h2>
+  <p>You can use the app without an account. If you create one, you give a name, an email address and a password, and the account is created with Google Firebase Authentication. Firebase stores only a protected form of your password, and sends the email if you reset it. Accounts made earlier with a name and a 4-digit PIN keep working; they use a placeholder address ending in @workout-tracker.local.</p>
+  <p>A copy of your app data, everything listed above including the daily health summaries the app has saved, is stored in Google Cloud Firestore under your account so it syncs between your devices. Other users cannot read it. Data is encrypted in transit, and Google encrypts stored data at rest.</p>
+
+  <h2>Friends (optional)</h2>
+  <p>You choose who sees your progress: people you invite, and people whose invitation you accept. They see your name, today’s steps against your daily goal, your step streak, this week’s workout count, and your running goals with their progress. Each of those has a switch under Goals → Friends. Friends never see your weight, nutrition, heart, sleep or other health readings, the contents of your workouts, or your notes.</p>
+  <p>So that people can invite you, your name for friends can be looked up by other people who are signed in. Looking it up shows the name and nothing else. You can remove a friend, which stops them seeing anything, or block them so they cannot invite you again. To report someone, use Report next to their name or email us.</p>
 
   <h2>Who else handles data</h2>
   <ul>
@@ -44,7 +48,7 @@
   <p>The app contains no advertising, analytics or tracking services.</p>
 
   <h2>Deleting your data</h2>
-  <p>Open Settings → Cloud sync → Delete account and enter your PIN. This permanently deletes your account and the synced copy of your data, and clears the app’s data on that device. Signing out also clears the app’s data on that device, but your synced copy stays in your account until you delete it. Deleting the app removes its data from your iPhone. You can also email us and we will delete your account for you.</p>
+  <p>Open Settings → Account → Delete account and enter your password (or PIN). This permanently deletes your account, the synced copy of your data, your name for friends, your friend list and what you shared, and clears the app’s data on that device. Signing out also clears the app’s data on that device, but your synced copy stays in your account until you delete it. Deleting the app removes its data from your iPhone. You can also email us and we will delete your account for you.</p>
 
   <h2>Children</h2>
   <p>The app is not directed to children under 13, and we do not knowingly collect their information.</p>

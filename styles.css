@@ -877,7 +877,7 @@ button.gl-row-link { width: 100%; background: none; border: 0; border-bottom: 1p
 .rc-row em.now { color: var(--success); font-weight: 700; }
 
 /* Rewards */
-#goals-seg { grid-template-columns: repeat(3, 1fr); }
+#goals-seg { grid-template-columns: repeat(4, 1fr); }
 .rw-stack { display: grid; gap: 14px; }
 .xp-card .d-head { margin-bottom: 2px; }
 .xp-big { display: block; font-size: 52px; font-weight: 800; letter-spacing: -0.05em; line-height: 1.04; font-variant-numeric: tabular-nums; }
@@ -1096,6 +1096,56 @@ button.gl-row-link { width: 100%; background: none; border: 0; border-bottom: 1p
 html.native .native-only { display: block; }
 html.native .web-only { display: none !important; }
 html.native button.native-only { display: inline-flex; }
+
+/* ───────── Account screen ───────── */
+.sheet {
+  position: fixed; inset: 0; z-index: 110; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: var(--bg); animation: fadeIn 0.16s ease;
+  padding: calc(env(safe-area-inset-top) + 24px) max(20px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(20px, env(safe-area-inset-left));
+}
+html.sheet-open, html.sheet-open body { overflow: hidden; }
+.sheet-card { width: 100%; max-width: 360px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; text-align: center; }
+#acct-seg { grid-template-columns: 1fr 1fr; }
+.sheet-card form { text-align: left; }
+.sheet-card .btn-large { width: 100%; }
+.acct-icon { width: 76px; height: 76px; border-radius: 18px; margin: 8px auto 0; }
+.acct-title { font-size: 28px; font-weight: 800; letter-spacing: -0.025em; }
+.acct-invite { font-weight: 650; color: var(--accent); }
+.acct-error { min-height: 18px; margin-bottom: 8px; font-size: 13px; color: var(--danger); }
+.acct-error.good { color: var(--success); }
+.acct-links { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.acct-links a { text-decoration: none; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; color: var(--accent); background: var(--accent-soft); }
+
+/* ───────── Friends ───────── */
+.nav-btn.dot { position: relative; }
+.nav-btn.dot::after { content: ""; position: absolute; top: 2px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+#goals-seg button.dot::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; vertical-align: 1px; border-radius: 50%; background: var(--danger); }
+.fr-stack { display: flex; flex-direction: column; gap: 14px; }
+.fr-wide { width: 100%; }
+.lg-head + .fr-wide { margin-top: 12px; }
+.fr-more { background: none; border: 0; color: var(--text-dim); font: inherit; font-weight: 800; letter-spacing: 1px; padding: 6px 8px; margin: -6px -8px; cursor: pointer; }
+.fr-menu { display: flex; justify-content: flex-end; gap: 22px; margin-top: 8px; }
+.fr-menu a { text-decoration: none; }
+.fr-card .d-tiles { margin-top: 12px; }
+.fr-goals { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.fr-goal-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 14px; font-weight: 650; }
+.fr-goal-top strong { font-variant-numeric: tabular-nums; }
+.fr-goal-top strong.good { color: var(--success); }
+.fr-goal-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.fr-goal-sub .gl-link { flex: 0 0 auto; padding: 2px 0; }
+.fr-goal-sub b { font-weight: inherit; white-space: nowrap; }
+.fr-note { margin-top: 10px; }
+.fr-seen { margin-top: 12px; font-size: 12px; color: var(--text-faint); }
+.fr-req .actions { margin-top: 12px; }
+.fr-req-foot { display: flex; justify-content: center; margin-top: 4px; }
+.fr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; font-size: 14.5px; }
+.fr-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-head + .fr-row { margin-top: 8px; }
+.tg { position: relative; flex: 0 0 auto; width: 46px; height: 28px; padding: 0; border: 0; border-radius: 999px; background: var(--bg-elev-3); cursor: pointer; transition: background 0.2s; }
+.tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35); transition: transform 0.2s; }
+.tg.on { background: var(--success); }
+.tg.on::after { transform: translateX(18px); }
 
 /* ───────── Motion & larger screens ───────── */
 @media (prefers-reduced-motion: reduce) {

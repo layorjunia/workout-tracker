@@ -39,7 +39,8 @@ Sets & Steps is a fast, no-nonsense log for lifting and daily activity.
 - Steps and streaks: reads your steps from Apple Health, tracks a daily goal and a streak, and shows both in a Home Screen widget.
 - Goals with medals: set a rep or step total and earn a medal at every 10%, with daily rings showing what today needs.
 - Body and nutrition: weight trends, plus protein, carbs and fat from Health.
-- Your log is saved on your phone first, so spotty gym Wi-Fi never loses a set. Sign in (optional) to sync across devices with a name and a 4-digit PIN, and delete your account in Settings any time.
+- Your log is saved on your phone first, so spotty gym Wi-Fi never loses a set. Create an account (optional) to sync across your devices, and delete it in Settings any time.
+- Friends: invite someone and see each other's steps, workouts and goals. You choose what they see.
 - Private: no ads and no tracking.
 
 Sets & Steps is a general fitness log, not medical advice.
@@ -50,12 +51,14 @@ Sets & Steps is a general fitness log, not medical advice.
 > widget (WidgetKit) and haptic feedback. Its screens are served from our own website over HTTPS
 > inside the app's web view.
 >
-> No account is needed to log workouts. To try the Health features, open Settings → Cloud sync, enter
-> any name and a 4-digit PIN (for example "applereview" and 1234), tap "Sign in / Create account",
-> then allow Health access. Steps, streak and goals then show on the Steps and Goals tabs and in
-> the widget.
+> No account is needed to log workouts: tap "Use without an account" on the first screen. Health access
+> is asked for then, or when an account is created. Steps, streak and goals show on the Steps and Goals
+> tabs and in the widget.
 >
-> To test account deletion: Settings → Cloud sync → Delete account, then enter the same PIN.
+> To make an account: enter a name, an email and a password on the first screen (or Settings → Account).
+> Friends are under Goals → Friends; each person chooses what is shared, and can remove, block or report.
+>
+> To test account deletion: Settings → Account → Delete account, then enter the password.
 >
 > The app only reads from Health; it never writes to it.
 
@@ -65,7 +68,7 @@ Tracking: none. Everything below is collected only if the person signs in, is li
 account, and is used for App Functionality.
 
 - Health & Fitness: Health (heart rate, sleep, steps, body measurements), Fitness (workouts)
-- Contact Info: Email Address (the placeholder address, or a real one if they typed one)
+- Contact Info: Name, Email Address
 - Identifiers: User ID
 - User Content: Other User Content (workout logs and notes)
 
@@ -101,9 +104,5 @@ No iPad set is needed (the app is iPhone-only).
 - Apple can reject apps that are only a website in a frame (guideline 4.2). The Health, widget and
   haptics features are the answer, and the notes above lead with them. If Apple pushes back, the fix is
   to bundle the site inside the app instead of loading it live.
-- The Health permission is only requested after sign-in, so steps stay empty until a new person signs in.
-  Asking when they first open the Steps tab would be friendlier.
-- Accounts are a name and a 4-digit PIN. That is thin protection for health data once strangers use the
-  app; Sign in with Apple would be stronger.
-- New people start with the starter templates (Push, Pull, Legs, Mix, Rider Core, Rider Legs, Cardio) and
-  the exercise library built from your routine.
+- Accounts made before email sign-in use a name and a 4-digit PIN. That is thin protection; Settings →
+  Account → Add email and password replaces it.

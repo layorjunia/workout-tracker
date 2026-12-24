@@ -200,6 +200,25 @@ const DEFAULT_TEMPLATES = [
   },
 ];
 
+// What a new person starts with: a general library and the usual splits. The lists above are what the
+// app first shipped with, kept for the accounts that already have them.
+const STARTER_EXERCISES = [
+  ...SEED.exercises.filter(e => !["Two-Point Hold", "Horseback Riding", "Calf Raises"].includes(e.name)),
+  ...["Bench Press", "Deadlift", "Overhead Press", "Barbell Row", "Dumbbell Curl", "Standing Calf Raise", "Back Extension"]
+    .map(name => ({ name, defaultSets: 3, defaultRepRange: "8–12" })),
+].map(e => ({ ...e, days: [] }));
+const STARTER_TEMPLATES = [
+  { id: "tpl-push", name: "Push", subtitle: "Chest · Shoulders · Triceps",
+    exercises: ["Bench Press", "Overhead Press", "Dumbbell Side Lateral Raise", "Pectoral Fly", "Tricep Cable Pushdown"] },
+  { id: "tpl-pull", name: "Pull", subtitle: "Back · Biceps",
+    exercises: ["Lat Pulldown", "Row Machine", "Dumbbell Curl", "Cable Face Pull"] },
+  { id: "tpl-legs", name: "Legs", subtitle: "Quads · Hamstrings · Glutes · Calves",
+    exercises: ["Squats", "Squats Leg Press", "Leg Curl Machine", "Seated Leg Extension", "Standing Calf Raise"] },
+  { id: "tpl-full", name: "Full body", subtitle: "Upper and lower",
+    exercises: ["Squats", "Bench Press", "Barbell Row", "Overhead Press", "Plank"] },
+  { id: "tpl-cardio", name: "Cardio", subtitle: "Walk", exercises: ["Incline Walk"] },
+];
+
 // Names of the ORIGINAL (v1) default template exercises — used by the migration
 // to detect untouched templates that should be upgraded to v2 defaults.
 const V1_DEFAULT_TEMPLATE_EXERCISES = {
@@ -208,22 +227,6 @@ const V1_DEFAULT_TEMPLATE_EXERCISES = {
   "Legs": ["Squats","Seated Leg Extension","Leg Curl Machine","Hip Abduction","Hip Adduction","Calf Raises"],
   "Mix":  ["Chest Press Machine","Lat Pulldown","Squats","Tricep Dips (Assisted)","Ab Twist Machine"],
 };
-
-// Historical sessions imported from the original Google Sheets workout plan.
-// Auto-loaded on first launch (or when workouts is empty and history hasn't been seeded yet).
-const HISTORY = [
-  {d:"2025-04-13",day:"Day 1",e:[{n:"Seated Chest Press Machine",s:[[100,11],[100,9],[115,8]]},{n:"Tricep Cable Pushdown",s:[[80,8],[80,8],[80,6]]},{n:"Seated Shoulder Press",s:[[30,8],[65,6],[55,8]]},{n:"Tricep Dips (Assisted)",s:[[50,7],[70,7],[70,8]]},{n:"Pectoral Fly",s:[[100,10],[115,10],[115,12]]}]},
-  {d:"2025-04-14",day:"Day 2",e:[{n:"Row Machine",s:[[100,12],[115,10],[115,9]]},{n:"Lat Pulldown",s:[[140,7],[140,8],[140,8]]},{n:"Barbell Shrugs",s:[[90,13],[90,14],[100,12]]},{n:"Cable Ab Curl",s:[[57.5,12],[72.5,10],[80,9]]}]},
-  {d:"2025-04-16",day:"Day 4",e:[{n:"Chest Press Machine",s:[[100,13],[115,9],[130,7]]},{n:"Neck Flexion",s:[[25,8],[25,10],[25,10]]},{n:"Tricep Dips (Assisted)",s:[[55,6],[55,5],[55,7]]},{n:"Preacher Curl",s:[[95,12],[95,12],[110,10]]}]},
-  {d:"2025-04-17",day:"Day 5",e:[{n:"Squats",s:[[20,8],[40,8],[50,8]]},{n:"Leg Curl Machine",s:[[120,10],[130,11],[130,12]]},{n:"Hip Abduction",s:[[235,11],[235,11],[220,10]]}]},
-  {d:"2025-04-20",day:"Day 1",e:[{n:"Seated Chest Press Machine",s:[[115,12],[130,8],[145,6]]},{n:"Tricep Cable Pushdown",s:[[52.5,6],[42.5,12],[47.5,12]]},{n:"Seated Shoulder Press",s:[[65,10],[65,8],[55,7]]},{n:"Tricep Dips (Assisted)",s:[[55,6],[55,6],[55,9]]},{n:"Pectoral Fly",s:[[115,12],[130,8],[165,3]]},{n:"Ab Twist Machine",s:[[130,11],[130,11],[150,10]]}]},
-  {d:"2025-04-21",day:"Day 2",e:[{n:"Row Machine",s:[[115,14],[130,12],[145,10]]},{n:"Preacher Curl",s:[[110,10],[110,9],[110,9]]},{n:"Lat Pulldown",s:[[140,9],[180,3],[140,9]]},{n:"Barbell Shrugs",s:[[90,14],[110,12],[110,10]]}]},
-  {d:"2025-04-23",day:"Day 4",e:[{n:"Chest Press Machine",s:[[130,10],[130,10],[145,8]]},{n:"Wide Grip Pull-up (Assisted)",s:[[40,8],[40,5],[40,5]]},{n:"Neck Flexion",s:[[25,12],[25,12],[25,12]]},{n:"Tricep Dips (Assisted)",s:[[40,8],[40,9],[40,10]]},{n:"Preacher Curl",s:[[125,12],[125,7],[110,10]]}]},
-  {d:"2025-04-24",day:"Day 5",e:[{n:"Squats",s:[[45,10],[65,8],[85,6]]},{n:"Seated Leg Extension",s:[[160,10],[160,10],[145,10]]},{n:"Roman Chair",s:[[25,12],[25,12],[25,12]]},{n:"Leg Curl Machine",s:[[175,9],[160,10],[160,9]]},{n:"Hip Abduction",s:[[235,10],[235,10],[220,12]]},{n:"Hip Adduction",s:[[250,14],[305,18],[305,11]]}]},
-  {d:"2025-04-27",day:"Day 1",e:[{n:"Seated Chest Press Machine",s:[[145,10],[145,10],[160,6]]},{n:"Tricep Cable Pushdown Rope",s:[[52.5,12],[42.5,10],[42.5,11]]},{n:"Seated Shoulder Press",s:[[65,9],[65,8],[65,7]]},{n:"Dumbbell Side Lateral Raise",s:[[20,7],[15,10],[15,10]]},{n:"Pectoral Fly",s:[[160,5],[150,6],[145,8]]},{n:"Ab Twist Machine",s:[[130,11],[145,10],[150,10]]}]},
-  {d:"2025-04-28",day:"Day 2",e:[{n:"Row Machine",s:[[145,10],[145,10],[160,12]]},{n:"Wide Grip Pull-up (Assisted)",s:[[40,6]]},{n:"Preacher Curl",s:[[125,12],[125,8],[125,7]]},{n:"Barbell Shrugs",s:[[110,15],[110,12],[110,13]]},{n:"Cable Ab Curl",s:[[87.5,10],[80,13],[80,12]]}]},
-  {d:"2025-05-01",day:"Day 5",e:[{n:"Squats Leg Press",s:[[170,12],[190,13],[250,9]]},{n:"Barbell Shrugs",s:[[120,10],[120,10],[120,10]]},{n:"Roman Chair",s:[[0,10],[35,10],[35,10]]},{n:"Leg Curl Machine",s:[[160,10],[160,8],[160,10]]},{n:"Hip Abduction",s:[[250,12],[250,12],[250,10]]},{n:"Ab Oblique Crunch Machine",s:[[10,10],[10,10],[10,10]]}]},
-];
 
 /* ───────── Icons (inline SVG, currentColor) ───────── */
 const ICON = {
@@ -752,6 +755,7 @@ function saveState() {
     lastSavedAt = now;
     updateSavedIndicator();
     window.WorkoutSync?.scheduleCloudPush?.();   // no-op when signed out
+    window.Friends?.schedulePublish?.();
     scheduleCheers();
   } catch (e) {
     console.error("saveState failed", e);
@@ -860,6 +864,7 @@ function mergeStates(local, remote) {
     .sort((a, b) => (a.cost || 0) - (b.cost || 0) || String(a.id).localeCompare(String(b.id)));
   out.xpSince = [local.xpSince, remote.xpSince].filter(Boolean).sort()[0];
   out.goalsSeeded = !!(local.goalsSeeded || remote.goalsSeeded);
+  if (!local.starter || !remote.starter) delete out.starter;
   // Cheers: each goal's note is only rewritten by the device that saw the change, so the newest wins
   const notes = { ...(remote.cheers || {}) };
   for (const [k, v] of Object.entries(local.cheers || {})) if (!notes[k] || (v.at || 0) >= (notes[k].at || 0)) notes[k] = v;
@@ -1010,28 +1015,41 @@ function defaultProfile() {
   return { height: 70, weight: 175, age: 28, sex: "male", activity: "moderate", goals: { calories: null, protein: null } };
 }
 function defaultState() {
-  // Fresh installs are EMPTY (no seed workouts, no fake PRs). The user's real
-  // data only arrives via Firebase cloud sync after they sign in. Defaults —
-  // exercise library, templates, profile — are shared across everyone since
-  // they're just starting points, not personal data.
+  // Fresh installs are EMPTY: a general exercise library and splits, a blank profile and no goals.
+  // Anything of a person's own arrives when they sign in.
   // migrate() fills in everything a later version added (goals, tallies, step settings...), so a
   // first launch has the same complete state as every launch after it.
   return migrate({
     schemaVersion: 1,
-    exercises: SEED.exercises.map(e => ({ id: exSlugId(e.name), ...e })),
-    days: JSON.parse(JSON.stringify(SEED.days)),
-    templates: JSON.parse(JSON.stringify(DEFAULT_TEMPLATES)),
+    starter: true,
+    exercises: STARTER_EXERCISES.map(e => ({ id: exSlugId(e.name), ...e })),
+    days: {},
+    templates: JSON.parse(JSON.stringify(STARTER_TEMPLATES)),
     workouts: [],
     settings: { units: "lbs", theme: "dark", gistId: "" },
-    profile: defaultProfile(),
+    profile: { ...defaultProfile(), height: "", weight: "", age: "" },
     nutrition: [],
     health: { lastFetch: null, data: null, lastError: null, daily: {} },
     bodyweight: [],
     deletedWorkouts: {},
     lastModified: 0,
-    seedHistoryLoaded: true, // suppress migrate() from ever loading synthetic data
-    goalsSeeded: true,       // a new person starts with no goals; the three year-end rep goals were Jacob's own
+    seedHistoryLoaded: true,
+    goalsSeeded: true,
+    stepsKeyedByDayV2: true,
+    templatesV2Applied: true,
+    templatesTopFourApplied: true,
+    templatesRiderAdded: true,
+    templatesRiderV2: true,
+    templatesUserEditAug2026: true,
+    historyDatesFixed: true,
   });
+}
+// Nothing of anyone's own yet, so there is nothing to lose by taking an account's copy as it is.
+function isPristine(s) {
+  const none = (a) => !(a && a.length);
+  return none(s.workouts) && none(s.goals) && none(s.tallies) && none(s.pastStepGoals) && none(s.xpEarned) && none(s.xpSpent)
+    && none(s.rewards) && none(s.bodyweight) && none(s.nutrition) && !s.settings?.stepLongGoal
+    && !(s.templates || []).some(t => t.updatedAt) && !(s.exercises || []).some(e => e.updatedAt);
 }
 // `counts` = the logged exercises whose reps add to the goal on their own (matched by name).
 // Leg press, split squats and assisted pull-ups are left out; they can be added per goal.
@@ -1054,6 +1072,7 @@ function migrate(s) {
   s.settings.stepReminderHour ??= 19;   // 7 pm local
   s.settings.stepCalApple ??= null;     // "Apple Health says X…"
   s.settings.xpValues ??= {};           // XP a ring pays, by ring; a ring not listed pays the standard amount
+  s.settings.share ??= {};              // what friends don't see: anything set to false under Goals > Friends
   delete s.settings.stepSource;
   if (!s.stepsKeyedByDayV2) {
     for (const rec of Object.values(s.health?.daily || {})) delete rec?.stepsRawToday;
@@ -1131,31 +1150,32 @@ function migrate(s) {
     s.templatesV2Applied = true;
   }
 
-  // Add any default templates that don't already exist by id (e.g. Cardio added later)
-  DEFAULT_TEMPLATES.forEach(def => {
-    if (!s.templates.find(t => t.id === def.id)) {
-      s.templates.push(JSON.parse(JSON.stringify(def)));
-    }
-  });
-
   // Default type on any legacy exercise entry
   s.exercises.forEach(e => { if (!e.type) e.type = "strength"; });
 
-  // Sync any new seed exercises into existing state (idempotent, name-matched)
-  SEED.exercises.forEach(seedEx => {
-    if (!s.exercises.find(e => exGroupKey(e.name) === exGroupKey(seedEx.name))) {
-      s.exercises.push({ id: exSlugId(seedEx.name), type: "strength", ...seedEx });
-    }
-  });
-  // Sync new seed day entries (e.g. Calf Raises added to Day 5)
-  Object.keys(SEED.days).forEach(day => {
-    s.days[day] = s.days[day] || [];
-    SEED.days[day].forEach(name => {
-      if (!s.days[day].some(n => n.toLowerCase() === name.toLowerCase())) {
-        s.days[day].push(name);
+  if (!s.starter) {
+    // Add any default templates that don't already exist by id (e.g. Cardio added later)
+    DEFAULT_TEMPLATES.forEach(def => {
+      if (!s.templates.find(t => t.id === def.id)) {
+        s.templates.push(JSON.parse(JSON.stringify(def)));
       }
     });
-  });
+    // Sync any new seed exercises into existing state (idempotent, name-matched)
+    SEED.exercises.forEach(seedEx => {
+      if (!s.exercises.find(e => exGroupKey(e.name) === exGroupKey(seedEx.name))) {
+        s.exercises.push({ id: exSlugId(seedEx.name), type: "strength", ...seedEx });
+      }
+    });
+    // Sync new seed day entries (e.g. Calf Raises added to Day 5)
+    Object.keys(SEED.days).forEach(day => {
+      s.days[day] = s.days[day] || [];
+      SEED.days[day].forEach(name => {
+        if (!s.days[day].some(n => n.toLowerCase() === name.toLowerCase())) {
+          s.days[day].push(name);
+        }
+      });
+    });
+  }
 
   dedupeExercises(s);
 
@@ -1270,30 +1290,6 @@ function migrate(s) {
   return s;
 }
 
-// Populate state.workouts from the inlined HISTORY array, resolving exercise
-// names against state.exercises (creating any that don't exist).
-function loadHistoryInto(s) {
-  const byName = (name) => {
-    let ex = s.exercises.find(e => e.name.toLowerCase() === name.toLowerCase());
-    if (!ex) { ex = { id: uid(), name, defaultSets: 3, defaultRepRange: "", days: [] }; s.exercises.push(ex); }
-    return ex;
-  };
-  HISTORY.forEach((h, i) => {
-    s.workouts.push({
-      id: uid(),
-      date: h.d,
-      day: h.day,
-      notes: "",
-      entries: h.e.map(en => ({
-        exerciseId: byName(en.n).id,
-        sets: en.s.map(([load, reps]) => ({ load, reps })),
-      })),
-      createdAt: Date.now() + i,
-    });
-  });
-  s.seedHistoryLoaded = true;
-}
-
 let state = loadState();
 let activeWorkoutId = null;
 lastSavedAt = Date.now();   // whatever we loaded is already on disk
@@ -1318,7 +1314,7 @@ function showView(name) {
   if (name === "library") renderLibrary();
   if (name === "templates") renderTemplates();
   if (name === "health") renderHealth();
-  if (name === "goals") { forgetFx("goals"); renderGoals(); refreshSteps().then(renderGoalsIfIdle); scheduleCheers(900); }
+  if (name === "goals") { forgetFx("goals"); renderGoals(); if (goalsSeg === "friends") window.Friends?.open(); refreshSteps().then(renderGoalsIfIdle); scheduleCheers(900); }
   clearInterval(stepsTimer);
   stepsTimer = null;
   if (name === "steps") {
@@ -1929,7 +1925,7 @@ function openPicker(onPick) {
       <div class="picker-item" data-id="${e.id}">
         <div>
           <div>${escapeHtml(e.name)}</div>
-          <div class="picker-item-meta">${e.defaultSets}×${escapeHtml(e.defaultRepRange || "?")} · ${e.days.join(", ") || "no day"}</div>
+          <div class="picker-item-meta">${e.defaultSets}×${escapeHtml(e.defaultRepRange || "?")}${e.days?.length ? ` · ${escapeHtml(e.days.join(", "))}` : ""}</div>
         </div>
       </div>`).join("");
     list.querySelectorAll(".picker-item").forEach(el => {
@@ -3474,6 +3470,51 @@ function resumeGoal(id) {
   checkCheers(true);
 }
 
+/* ───────── Friends: what this person shows, and taking on a friend's goal ─────────
+   Steps, workouts and running goals only, and only what Goals > Friends leaves switched on.
+   Never weight, food, health readings or XP. */
+function sharedProgress() {
+  const today = todayISO(), share = state.settings.share || {}, v = stepView();
+  const out = { asOf: today, steps: null, workouts: null, goals: [] };
+  if (share.steps !== false && (v.todaySteps > 0 || v.last14.some(d => d.hasData)))
+    out.steps = { today: v.todaySteps || 0, goal: v.goal, streak: v.streak };
+  if (share.workouts !== false) out.workouts = { week: workoutsThisWeek(), goal: v.workoutGoal };
+  const plan = state.settings.stepLongGoal;
+  if (plan && v.longGoal && share.goals?.steps !== false)
+    out.goals.push({ kind: "steps", target: plan.target, start: plan.start, end: plan.end, done: v.longGoal.total, today: v.todaySteps || 0 });
+  for (const goal of activeGoals()) {
+    if (share.goals?.[goal.id] === false) continue;
+    const r = repGoalView(goal, today);
+    if (r.g) out.goals.push({ kind: "reps", name: goal.name, target: goal.target, start: goal.start, end: goal.end, counts: goal.counts || [], done: r.g.total, today: r.todayN });
+  }
+  return out;
+}
+// A friend's running goal can be taken on: a rep goal of a name not already here, or their step total if none is set.
+function canCopySharedGoal(g) {
+  if (!g || !(Number(g.target) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(g.end || "") || g.end < todayISO()) return false;
+  if (g.kind === "steps") return !state.settings.stepLongGoal;
+  return !!String(g.name || "").trim() && !activeGoals().some(x => goalKey(x.name) === goalKey(g.name));
+}
+function copySharedGoal(g) {
+  if (!canCopySharedGoal(g)) return false;
+  const today = todayISO();
+  if (g.kind === "steps") {
+    state.settings.stepLongGoal = { target: Math.round(Number(g.target)), start: today, end: g.end };
+    saveState();
+    syncLongGoalFields();
+    refreshSteps();
+  } else {
+    const counts = (Array.isArray(g.counts) ? g.counts : []).slice(0, 20).map(c => String(c).slice(0, 60));
+    state.goals.push({ id: uid(), name: String(g.name).trim().slice(0, 60), target: round2(Number(g.target)), counts, start: today, end: g.end, updatedAt: Date.now() });
+    saveState();
+  }
+  return true;
+}
+window.sharedProgress = sharedProgress;
+window.canCopySharedGoal = canCopySharedGoal;
+window.copySharedGoal = copySharedGoal;
+window.openFriends = () => { goalsSeg = "friends"; showView("goals"); };
+
 // Every ended goal with what was counted toward it, the most recently ended first.
 function pastGoals() {
   const reps = state.goals.filter(g => g.endedOn).map(goal => {
@@ -3630,7 +3671,7 @@ function recordsHTML(snaps, today = todayISO()) {
     `<div class="rc-row"><span>${escapeHtml(s.name)}</span><strong>${fmt(b.n, 2)}</strong><em${b.date === today ? ' class="now"' : ""}>${b.date === today ? "Today" : longDate(b.date)}</em></div>`).join("")}</div>`;
 }
 
-let goalsSeg = "goals";               // which view of the Goals tab is open: "goals", "analytics" or "rewards"
+let goalsSeg = "goals";               // which view of the Goals tab is open: "goals", "analytics", "rewards" or "friends"
 
 function renderGoals(auto = false) {
   const host = $("#goals-list");
@@ -3639,7 +3680,9 @@ function renderGoals(auto = false) {
   $("#gseg-goals")?.classList.toggle("hidden", goalsSeg !== "goals");
   $("#gseg-analytics")?.classList.toggle("hidden", goalsSeg !== "analytics");
   $("#gseg-rewards")?.classList.toggle("hidden", goalsSeg !== "rewards");
+  $("#gseg-friends")?.classList.toggle("hidden", goalsSeg !== "friends");
   if (goalsSeg === "rewards") { renderRewards(auto); return; }
+  if (goalsSeg === "friends") { window.Friends?.render(auto); return; }
   const v = stepView(), snaps = goalSnapshots(), past = pastGoals();
   if (goalsSeg === "analytics") { renderGoalsAnalytics(v, snaps, past, auto); return; }
   const steps = v.longGoal
@@ -3651,7 +3694,7 @@ function renderGoals(auto = false) {
 
 // For refreshes nobody asked for: never redraw under a half-typed number.
 function renderGoalsIfIdle() {
-  const host = $(goalsSeg === "rewards" ? "#rewards-view" : "#goals-list");
+  const host = $(goalsSeg === "rewards" ? "#rewards-view" : goalsSeg === "friends" ? "#friends-view" : "#goals-list");
   if (!host || !$("#view-goals.active") || host.contains(document.activeElement)) return;
   renderGoals(true);
 }
@@ -4163,7 +4206,7 @@ function bindAnalytics() {
   };
   view.addEventListener("click", (e) => {
     const seg = e.target.closest("[data-gseg]");
-    if (seg) { goalsSeg = seg.dataset.gseg; forgetFx("goals"); renderGoals(); window.scrollTo(0, 0); return; }
+    if (seg) { goalsSeg = seg.dataset.gseg; forgetFx("goals"); renderGoals(); if (goalsSeg === "friends") window.Friends?.open(); window.scrollTo(0, 0); return; }
     const cell = e.target.closest(".d-cell[data-d]");
     if (cell) { haptic("tick"); open(cell.dataset.d, "grid"); return; }
     if (e.target.closest("[data-pick-close]")) { stepPick = { date: "", src: "" }; renderGoals(false); return; }
@@ -4254,20 +4297,23 @@ function updateBalance(date, n) {
   let outputKcal = tdee;
   let outputLabel = "TDEE estimate";
   const h = healthFor(date);
-  if (h && h.activeEnergyToday != null) {
+  if (h && h.activeEnergyToday != null && calcBMR(state.profile)) {
     const bmr = calcBMR(state.profile);
     outputKcal = bmr + parseNum(h.activeEnergyToday);
     outputLabel = `BMR + ${fmt(h.activeEnergyToday)} active`;
   }
   $("#bal-intake").textContent = fmt(intake);
-  $("#bal-output").textContent = fmt(outputKcal);
-  $("#bal-output-sub").textContent = outputLabel;
+  $("#bal-output").textContent = outputKcal ? fmt(outputKcal) : "—";
+  $("#bal-output-sub").textContent = outputKcal ? outputLabel : "Set height, weight, age";
 
   const net = intake - outputKcal;
   const netEl = $("#bal-net");
   if (!intake) {
     netEl.textContent = isNativeApp() ? "Sync nutrition or type macros to see balance" : "Log macros to see balance";
     netEl.className = "bal-net muted";
+  } else if (!outputKcal) {
+    netEl.textContent = `${fmt(intake)} kcal eaten`;
+    netEl.className = "bal-net";
   } else if (Math.abs(net) < 50) {
     netEl.textContent = `${fmt(net)} kcal · maintenance`;
     netEl.className = "bal-net";
@@ -4410,6 +4456,7 @@ function renderSettings() {
   $("#setting-units").value = state.settings.units;
   $("#setting-theme").value = state.settings.theme;
   $("#setting-gist-id").value = state.settings.gistId || "";
+  $("#gist-card")?.classList.toggle("hidden", !state.settings.gistId);
   const gI = $("#setting-step-goal"); if (gI) gI.value = state.settings.stepGoal;
   const rT = $("#setting-step-reminder"); if (rT) rT.checked = !!state.settings.stepReminder;
   const rH = $("#setting-step-reminder-hour"); if (rH) rH.value = state.settings.stepReminderHour;
@@ -4498,32 +4545,6 @@ function bindEvents() {
   $("#setting-theme").onchange = e => { state.settings.theme = e.target.value; saveState(); applyTheme(); };
   $("#btn-open-library").onclick = () => showView("library");
   $("#btn-open-templates").onclick = () => showView("templates");
-  $("#btn-sync-signin").onclick = async () => {
-    const idInput = $("#sync-identifier");
-    const pinInput = $("#sync-pin");
-    const errEl = $("#sync-signin-error");
-    errEl.textContent = "";
-    const identifier = idInput.value.trim();
-    const pin = pinInput.value;
-    if (!identifier) { errEl.textContent = "Enter a name or email"; return; }
-    if (!/^\d{4}$/.test(pin)) { errEl.textContent = "PIN must be exactly 4 digits"; return; }
-    const btn = $("#btn-sync-signin");
-    btn.disabled = true;
-    btn.textContent = "Signing in…";
-    try {
-      const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("Sign-in timed out — check your connection and try again")), ms))]);
-      const res = await withTimeout(window.WorkoutSync.signInWithPIN(identifier, pin), 25000);
-      pinInput.value = "";
-      if (res.created) toast(`New account created for "${identifier}"`);
-      // Native app: kick off HealthKit (first run shows the iOS permission sheet)
-      window.WorkoutNativeHealth?.start?.();
-    } catch (e) {
-      errEl.textContent = e.message || String(e);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Sign in / Create account";
-    }
-  };
   const closeDeletePanel = () => {
     $("#sync-delete-panel").classList.add("hidden");
     $("#btn-sync-delete").classList.remove("hidden");
@@ -4534,6 +4555,8 @@ function bindEvents() {
   const wipeLocalData = () => {
     window.WorkoutNativeHealth?.stop?.();
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(OWNER_KEY);
+    localStorage.removeItem("workout-tracker:previous-account");
     activeWorkoutId = null;
     state = defaultState();
     saveState();
@@ -4544,7 +4567,7 @@ function bindEvents() {
     showView("settings");
   };
   $("#btn-sync-signout").onclick = async () => {
-    if (!confirm("Sign out? Your workouts stay in the cloud. This browser will show empty defaults until you sign in again.")) return;
+    if (!confirm("Sign out? Everything stays in your account. This device starts empty until you sign in again.")) return;
     await window.WorkoutSync?.signOut?.();
     wipeLocalData();
     toast("Signed out");
@@ -4560,7 +4583,7 @@ function bindEvents() {
     const errEl = $("#sync-delete-error");
     const btn = $("#btn-sync-delete-confirm");
     errEl.textContent = "";
-    if (!/^\d{4}$/.test(pinEl.value)) { errEl.textContent = "PIN must be exactly 4 digits"; return; }
+    if (!pinEl.value) { errEl.textContent = cloudUser?.pinName ? "Enter your PIN" : "Enter your password"; return; }
     if (!confirm("Delete your account and all of its synced data? This can't be undone.")) return;
     btn.disabled = true;
     btn.textContent = "Deleting…";
@@ -4732,11 +4755,6 @@ function bindEvents() {
   // Native HealthKit: first tap triggers the iOS permission sheet, then syncs.
   const runNativeHealthSync = async (btn, statusEl) => {
     if (!window.WorkoutNativeHealth?.isNative) return;
-    if (!cloudUser) {
-      if (statusEl) statusEl.textContent = "Sign in under Settings → Cloud Sync first.";
-      toast("Sign in first");
-      return;
-    }
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = "Syncing…";
     if (statusEl) statusEl.textContent = "";
@@ -4764,7 +4782,7 @@ function bindEvents() {
     stepsSyncBtn.disabled = true; stepsSyncBtn.textContent = "Syncing\u2026";
     try {
       await refreshSteps();
-      if (window.WorkoutNativeHealth?.isNative && cloudUser) {
+      if (window.WorkoutNativeHealth?.isNative) {
         try { await window.WorkoutNativeHealth.syncNow(); renderHealth(); } catch (e) { /* steps still updated */ }
       }
       const v = stepView();
@@ -4943,17 +4961,43 @@ let cloudError = null;
 
 window.__getState = () => state;
 
+// Whose data this phone holds. Signing out clears it; if a session ends any other way, this keeps
+// the next account from being handed the last one's data.
+const OWNER_KEY = "workout-tracker:owner";
+let joiningAccount = false;   // this phone's data was made without an account and is being added to one
 window.__onAuthChanged = (user) => {
+  if (user) {
+    const owner = localStorage.getItem(OWNER_KEY);
+    if (owner && owner !== user.uid) {
+      try { localStorage.setItem("workout-tracker:previous-account", JSON.stringify(state)); } catch {}
+      state = defaultState();
+      activeWorkoutId = null;
+      saveStateLocalOnly();
+    }
+    joiningAccount = !owner && !!state.starter;
+    localStorage.setItem(OWNER_KEY, user.uid);
+  }
   cloudUser = user;
   renderSyncCard();
+  window.Account?.onAuth(user);
+  window.Friends?.onAuth(user);
 };
+window.accountEmail = () => (cloudUser && !cloudUser.pinName ? cloudUser.email : "");
+window.isPristineState = () => isPristine(state);
 
 // Apply an inbound cloud state by MERGING it with local. Pushes back only if
 // the merge produced something the cloud doesn't already have (so two devices
 // converge and go quiet instead of echoing pushes at each other).
 function adoptCloudState(remoteState, { toastMsg } = {}) {
   const remote = migrate(JSON.parse(JSON.stringify(remoteState)));
-  const merged = migrate(mergeStates(state, remote));
+  // A phone with nothing of its own takes the account's copy whole (so its starter lists and default
+  // settings don't overwrite anything), keeping only the steps it has read itself. One used before
+  // signing in brings what was logged, and the account's settings, profile and splits stand.
+  let local = state;
+  if (isPristine(state)) local = { ...remote, health: { ...remote.health, daily: { ...(state.health?.daily || {}), ...(remote.health?.daily || {}) } } };
+  else if (joiningAccount) local = { ...state, lastModified: 0, templates: (state.templates || []).filter(t => t.updatedAt) };
+  joiningAccount = false;
+  const merged = migrate(mergeStates(local, remote));
   const changedVsRemote = stateFingerprint(merged) !== stateFingerprint(remote);
   const changedVsLocal  = stateFingerprint(merged) !== stateFingerprint(state);
   state = merged;
@@ -4976,9 +5020,10 @@ window.__onCloudMerge = ({ direction, remote }) => {
   if (direction === "pull" && remote) {
     const r = adoptCloudState(remote, { toastMsg: "Synced with cloud" });
     if (!r.changedVsLocal) toast("Up to date");
-  } else if (direction === "push") {
+  } else if (direction === "push" && state.workouts.length) {
     toast("Uploaded workouts to cloud");
   }
+  window.Friends?.ready();
 };
 
 window.__onCloudUpdated = (remoteState) => {
@@ -5011,23 +5056,26 @@ function renderSyncCard() {
   if (!outEl || !inEl) return;
   outEl.classList.toggle("hidden", signedIn);
   inEl.classList.toggle("hidden", !signedIn);
-  if (signedIn) {
-    // PIN accounts use a synthetic "<name>@workout-tracker.local" address — show the name, not the plumbing.
-    const email = cloudUser.email || "";
-    const isPin = email.endsWith("@workout-tracker.local");
-    const friendly = cloudUser.name || (isPin ? email.split("@")[0] : email);
-    document.getElementById("sync-name").textContent = friendly;
-    document.getElementById("sync-email").textContent = isPin ? "Signed in · syncing to cloud" : email;
-    const avatar = document.getElementById("sync-avatar");
-    if (cloudUser.photoURL) avatar.src = cloudUser.photoURL;
-    else avatar.style.display = "none";
-    let status = "Synced";
-    if (cloudLastPushed) status = `Last sync ${relativeTime(cloudLastPushed)}`;
-    if (syncStatus.pendingPush) status = "Changes waiting to sync…";
-    if (!syncStatus.online) status = "Offline — will sync when you're back";
-    if (cloudError) status = `⚠ ${cloudError}`;
-    document.getElementById("sync-status").textContent = status;
-  }
+  document.getElementById("backup-note")?.classList.toggle("hidden", signedIn);
+  if (!signedIn) return;
+  // Name + PIN accounts have a placeholder address: show the name, not the plumbing.
+  const pin = !!cloudUser.pinName;
+  const name = cloudUser.name || (pin ? cloudUser.pinName : cloudUser.email.split("@")[0]);
+  document.getElementById("sync-name").textContent = name;
+  document.getElementById("sync-email").textContent = pin ? "Signed in with name and PIN" : cloudUser.email;
+  document.getElementById("sync-avatar").textContent = name.trim().charAt(0).toUpperCase();
+  document.getElementById("btn-password").classList.toggle("hidden", pin);
+  if (document.getElementById("add-email-panel").classList.contains("hidden"))
+    document.getElementById("btn-add-email").classList.toggle("hidden", !pin);
+  document.getElementById("sync-delete-label").textContent = pin ? "4-digit PIN" : "Password";
+  const secret = document.getElementById("sync-delete-pin");
+  secret.inputMode = pin ? "numeric" : "text";
+  let status = "Synced";
+  if (cloudLastPushed) status = `Last sync ${relativeTime(cloudLastPushed)}`;
+  if (syncStatus.pendingPush) status = "Changes waiting to sync…";
+  if (!syncStatus.online) status = "Offline — will sync when you're back";
+  if (cloudError) status = `⚠ ${cloudError}`;
+  document.getElementById("sync-status").textContent = status;
 }
 setInterval(renderSyncCard, 15000);
 

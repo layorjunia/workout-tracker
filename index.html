@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <title>Sets &amp; Steps</title>
-<link rel="stylesheet" href="styles.css?v=81">
+<link rel="stylesheet" href="styles.css?v=82">
 </head>
 <body>
 
@@ -259,6 +259,7 @@
       <button data-gseg="goals" class="active" role="tab">Goals</button>
       <button data-gseg="analytics" role="tab">Analytics</button>
       <button data-gseg="rewards" role="tab">Rewards</button>
+      <button data-gseg="friends" role="tab">Friends</button>
     </div>
     <div class="seg-panel" id="gseg-goals">
       <div id="goals-list"></div>
@@ -275,6 +276,9 @@
     </div>
     <div class="seg-panel hidden" id="gseg-rewards">
       <div id="rewards-view"></div>
+    </div>
+    <div class="seg-panel hidden" id="gseg-friends">
+      <div id="friends-view"></div>
     </div>
   </div>
 </section>
@@ -362,10 +366,10 @@
       <h3>Apple Health</h3>
       <div id="health-unconfigured" class="muted small">
         <!-- Browser / PWA -->
-        <p class="web-only">No Health data synced yet. Install the iOS app to connect Apple Health directly, or build the one-time iOS Shortcut described in the <strong>README</strong>.</p>
+        <p class="web-only">Apple Health data comes from the iPhone app.</p>
         <!-- Native iOS app -->
         <div class="native-only">
-          <p>Connect Apple Health to see resting heart rate, HRV, sleep, steps, calories, weight, and body fat next to your workouts. You must be signed in to Cloud Sync first.</p>
+          <p>Connect Apple Health to see resting heart rate, HRV, sleep, steps, calories, weight, and body fat next to your workouts.</p>
           <button class="btn btn-primary" id="btn-health-connect" style="width:100%">Connect Apple Health</button>
           <div class="muted small" id="health-connect-status" style="margin-top:8px;min-height:16px"></div>
         </div>
@@ -536,23 +540,13 @@
       </label>
     </div>
     <div class="card">
-      <h3>Cloud sync</h3>
+      <h3>Account</h3>
       <div id="sync-signed-out">
-        <p class="muted small">Sign in with a name (or email) and a 4-digit PIN. Same name + PIN on your phone and laptop = same synced data. First time you use a name, an account is created automatically.</p>
-        <label>
-          <span class="label">Name or email</span>
-          <input type="text" id="sync-identifier" placeholder="e.g. jacob" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false">
-        </label>
-        <label>
-          <span class="label">4-digit PIN</span>
-          <input type="password" id="sync-pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="••••" autocomplete="current-password">
-        </label>
-        <div id="sync-signin-error" class="muted small" style="color: var(--danger); min-height: 16px;"></div>
-        <button class="btn btn-primary" id="btn-sync-signin" style="width:100%; margin-top:8px">Sign in / Create account</button>
+        <button class="btn btn-primary" id="btn-account-open" style="width:100%">Sign in or create account</button>
       </div>
       <div id="sync-signed-in" class="hidden">
         <div class="row" style="align-items: center; gap: 12px;">
-          <img id="sync-avatar" src="" alt="" style="width:36px;height:36px;border-radius:50%;flex:0 0 auto">
+          <div id="sync-avatar" class="avatar" aria-hidden="true"></div>
           <div style="flex:1;min-width:0">
             <div id="sync-name" style="font-weight: 600;">—</div>
             <div id="sync-email" class="muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</div>
@@ -563,11 +557,23 @@
           <button class="btn btn-secondary" id="btn-sync-force">Sync now</button>
           <button class="btn btn-ghost" id="btn-sync-signout">Sign out</button>
         </div>
+        <button class="btn btn-secondary hidden" id="btn-add-email" style="width:100%; margin-top:8px">Add email and password</button>
+        <div id="add-email-panel" class="hidden" style="margin-top:12px">
+          <label><span class="label">Email</span><input type="text" id="add-email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+          <label><span class="label">New password</span><input type="password" id="add-email-pass" autocomplete="new-password" placeholder="At least 8 characters"></label>
+          <label><span class="label">Current PIN</span><input type="password" id="add-email-pin" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+          <div id="add-email-error" class="acct-error" role="status"></div>
+          <div class="row actions">
+            <button class="btn btn-ghost" id="btn-add-email-cancel">Cancel</button>
+            <button class="btn btn-primary" id="btn-add-email-save">Save</button>
+          </div>
+        </div>
+        <button class="btn btn-secondary hidden" id="btn-password" style="width:100%; margin-top:8px">Change password</button>
         <button class="btn btn-ghost danger" id="btn-sync-delete" style="width:100%; margin-top:8px">Delete account</button>
         <div id="sync-delete-panel" class="hidden" style="margin-top:8px">
           <label>
-            <span class="label">4-digit PIN</span>
-            <input type="password" id="sync-delete-pin" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="••••" autocomplete="off">
+            <span class="label" id="sync-delete-label">Password</span>
+            <input type="password" id="sync-delete-pin" autocomplete="off">
           </label>
           <div id="sync-delete-error" class="muted small" style="color: var(--danger); min-height: 16px;"></div>
           <div class="row actions">
@@ -588,7 +594,7 @@
       <button class="btn btn-secondary" id="btn-open-library" style="width:100%">Manage exercises</button>
     </div>
 
-    <div class="card web-only">
+    <div class="card web-only hidden" id="gist-card">
       <h3>Apple Health sync</h3>
       <p class="muted small">Syncs HR, sleep, active energy, and steps from your iPhone Health app to a private GitHub Gist a few times a day. <a href="#" id="btn-show-shortcut-help">Show setup instructions →</a></p>
       <label>
@@ -610,7 +616,7 @@
 
     <div class="card">
       <h3>Backup</h3>
-      <p class="muted">Your data lives in this browser only. Export regularly.</p>
+      <p class="muted" id="backup-note">Saved on this device only.</p>
       <div class="row actions">
         <button class="btn btn-secondary" id="btn-export">Export JSON</button>
         <button class="btn btn-secondary" id="btn-import">Import JSON</button>
@@ -629,6 +635,32 @@
     </div>
   </div>
 </section>
+
+<!-- Account screen: first run, and from Settings or Friends ======== -->
+<div id="account-sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Account">
+  <div class="sheet-card">
+    <img src="icon-192.png" alt="" class="acct-icon">
+    <div class="acct-title">Sets &amp; Steps</div>
+    <div class="acct-invite hidden" id="acct-invite"></div>
+    <div class="segmented" id="acct-seg" role="tablist">
+      <button type="button" data-acct="create" class="active" role="tab">Create account</button>
+      <button type="button" data-acct="signin" role="tab">Sign in</button>
+    </div>
+    <form id="acct-form" novalidate>
+      <label id="acct-name-row"><span class="label">Name</span><input type="text" id="acct-name" autocomplete="name" autocapitalize="words" maxlength="40"></label>
+      <label><span class="label" id="acct-email-label">Email</span><input type="text" id="acct-email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="email"></label>
+      <label id="acct-pass-row"><span class="label" id="acct-pass-label">Password</span><input type="password" id="acct-pass" autocomplete="new-password"></label>
+      <div id="acct-error" class="acct-error" role="status"></div>
+      <button type="submit" class="btn btn-primary btn-large" id="acct-submit">Create account</button>
+    </form>
+    <div class="acct-links">
+      <button type="button" class="gl-link hidden" id="acct-forgot">Forgot password?</button>
+      <button type="button" class="gl-link hidden" id="acct-back">Back to sign in</button>
+      <button type="button" class="gl-link dim" id="acct-skip">Use without an account</button>
+      <a class="gl-link dim" href="https://layorjunia-workouts.vercel.app/privacy.html" target="_blank" rel="noopener">Privacy policy</a>
+    </div>
+  </div>
+</div>
 
 <!-- Template chooser modal ========================================= -->
 <div id="template-modal" class="modal hidden" role="dialog" aria-modal="true">
@@ -733,11 +765,13 @@
   </button>
 </nav>
 
-<script src="vendor/chart.umd.js?v=81"></script>
-<script src="dash.js?v=81"></script>
-<script src="app.js?v=81"></script>
-<script src="analytics.js?v=81"></script>
-<script type="module" src="vendor/firebase-sync.bundle.js?v=81"></script>
-<script src="capacitor-health.js?v=81"></script>
+<script src="vendor/chart.umd.js?v=82"></script>
+<script src="dash.js?v=82"></script>
+<script src="app.js?v=82"></script>
+<script src="analytics.js?v=82"></script>
+<script src="friends.js?v=82"></script>
+<script src="account.js?v=82"></script>
+<script type="module" src="vendor/firebase-sync.bundle.js?v=82"></script>
+<script src="capacitor-health.js?v=82"></script>
 </body>
 </html>

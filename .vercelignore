@@ -1,0 +1,16 @@
+# Vercel serves the repo root. Only the web app and api/ go up.
+.claude
+.gitignore
+.firebaserc
+firebase.json
+firebase
+scripts
+ios
+store
+*.md
+*.txt
+*.command
+*.xlsx
+historical-sessions.json
+seed-exercises.json
+capacitor.config.json
