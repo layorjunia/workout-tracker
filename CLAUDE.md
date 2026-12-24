@@ -15,6 +15,8 @@ app from his phone, and never change its bundle ids, team or app group: that is 
 | What | Where |
 |---|---|
 | Putting it on his phone | `python3 scripts/update-phone.py`, or double-click `0 - UPDATE MY PHONE.command`: new signing profile, copy of the data, install over the app, data check. Log in `ios/build/logs/`. |
+| Install link for other people's iPhones | https://sets-and-steps.vercel.app (Ad Hoc build on its own Vercel project, team `layor-junia`, not tied to GitHub). `0 - ADD A PHONE.command` (notes in `0 - HOW TO ADD A PHONE.txt`) registers a plugged-in iPhone and republishes. After a change under `ios/` run `python3 scripts/install-link.py --rebuild` so the link has it too; web changes need nothing. |
+| Accounts and friends | `account.js`, `friends.js`, `firebase-sync.js`; who can read what is `firebase/firestore.rules`. A git push does not publish the rules: run `node scripts/test-rules.js`, then `firebase deploy --only firestore:rules`. |
 | Copies of the app's data taken off the phone before an install | `backups/phone/*.zip` (git-ignored; the script keeps the newest 10). These stay; do not clear them as scratch. |
 | Throwaway work: test copies, renders, recordings, logs, anything else pulled off the phone | `scratch/` (git-ignored). Delete what you made when the job is done. |
 | Reusable scripts | `scripts/`. `scripts/bump-version.sh <from> <to>` bumps `?v=` in `index.html` and `VERSION` in `service-worker.js`. App Store release: `scripts/asc-status.py`, `scripts/asc.py` (one API call), `scripts/asc-listing.py`, `scripts/appstore-profiles.py`, `scripts/release.sh`, `scripts/make-icon.sh` (draws and installs the app icon; keys in the git-ignored `scripts/.asc-env`); listing text and checklist in `APP-STORE.md`. |

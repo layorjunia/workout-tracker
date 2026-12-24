@@ -1,0 +1,13 @@
+THE APP FOR SOMEONE ELSE: https://sets-and-steps.vercel.app   (installs only on phones you have added)
+
+TO ADD A PHONE:
+1. Plug their iPhone into this Mac with a cable, unlock it and tap Trust.
+2. Double-click "0 - ADD A PHONE.command", right next to this file. Wait for DONE (a few minutes).
+3. On their iPhone: Settings > Privacy & Security > Developer Mode > on. It restarts.
+4. On their iPhone: open https://sets-and-steps.vercel.app in Safari and tap Install.
+
+No iPhone app needed? Anyone can use https://layorjunia-workouts.vercel.app right away (Share > Add to Home Screen).
+It does everything except read steps from Apple Health.
+
+Once a year, double-click the button again and type r: it renews the signing. The date is shown after DONE.
+Apple allows 100 iPhones a year. Sometimes it takes a day to accept a new one; run the button again then.
